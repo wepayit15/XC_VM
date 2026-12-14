@@ -506,8 +506,8 @@ class DashboardController extends BaseAdminController {
 	 * @return array{state:string,icon:string,title:string,detail:string,help:string,key:string}
 	 */
 	public static function fanoutCheck(bool $enabled, array $servers, int $now, array $bin): array {
-		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
-			return self::check('off', 'tabler-broadcast', 'dashboard_check_fanout', 'Not included in the self-hosted build: streams use legacy TS/HLS delivery.');
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE && !\XcVm\Core\License\LicenseGate::openDaemon()) {
+			return self::check('off', 'tabler-broadcast', 'dashboard_check_fanout', 'Not installed: streams use legacy TS/HLS delivery.');
 		}
 		if (!$enabled) {
 			return self::check('off', 'tabler-broadcast', 'dashboard_check_fanout', Translator::get('dashboard_check_fanout_disabled'));

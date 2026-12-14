@@ -72,7 +72,7 @@ class FanoutBinaryCommand implements CommandInterface {
 
 	public function execute(array $rArgs): int {
 		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
-			echo "Self-hosted build: the xc_fanout daemon is not available; legacy delivery is used.\n";
+			echo "Self-hosted build: the open xc_fanout daemon is bundled with the installer; nothing is downloaded.\n";
 			return 0;
 		}
 		if (posix_getpwuid(posix_geteuid())['name'] !== 'root') {

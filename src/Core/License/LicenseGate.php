@@ -49,6 +49,10 @@ class LicenseGate {
 	 * @return bool True when this install's licence permits the fanout daemon.
 	 */
 	public static function fanoutAllowed(): bool {
+		// Self-hosted build: the bundled open daemon, not the licensed closed one.
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			return self::openDaemon();
+		}
 		return self::licensed();
 	}
 
@@ -65,6 +69,12 @@ class LicenseGate {
 	 *
 	 * @return bool True when the install is licensed.
 	 */
+	/** The self-hosted build's open xc_fanout is installed (bin/xc_fanout/OPEN marks it). */
+	public static function openDaemon(): bool {
+		$rDir = (defined('BIN_PATH') ? BIN_PATH : '/home/xc_vm/bin/') . 'xc_fanout/';
+		return is_file($rDir . 'OPEN') && is_executable($rDir . 'xc_fanout');
+	}
+
 	public static function licensed(): bool {
 		NodeLease::feedExtension();
 		if (class_exists('XC_VM') && method_exists('XC_VM', 'license_valid')) {
