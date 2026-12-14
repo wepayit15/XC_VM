@@ -1041,6 +1041,12 @@ class StreamProcess {
 		$rExternalPush = $data['externalPush'];
 		$rProbesize = $data['probesize'];
 		$rAnalyseDuration = $data['analyseDuration'];
+		// Self-hosted: the tee muxer (fanout ingest) fails on video whose size the
+		// probe did not find; give the probe room to reach a keyframe with SPS.
+		if (empty($data['delayActive']) && !empty($data['ingestSock'])) {
+			$rProbesize = max(intval($rProbesize), 10000000);
+			$rAnalyseDuration = max(intval($rAnalyseDuration), 10000000);
+		}
 		$rLLOD = $data['llod'];
 		$rLoopback = $data['loopback'];
 		$rSegmentStart = $data['segmentStart'];
