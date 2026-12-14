@@ -74,7 +74,7 @@ class ServerInstallCommand implements CommandInterface {
 
 		global $db;
 
-		$gitRelease = UpdateChannels::mainReleases();
+		$gitRelease = (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) ? null : UpdateChannels::mainReleases();
 
 		$rServerID = intval($rArgs[1]);
 		if ($rServerID == 0) {
@@ -103,6 +103,7 @@ class ServerInstallCommand implements CommandInterface {
 		$rParentIDs = (empty($rArgs[9]) ? [] : json_decode($rArgs[9], true));
 		$rSysCtl = '# XC_VM' . PHP_EOL . PHP_EOL . 'net.ipv4.tcp_congestion_control = bbr' . PHP_EOL . 'net.core.default_qdisc = fq' . PHP_EOL . 'net.ipv4.tcp_rmem = 8192 87380 134217728' . PHP_EOL . 'net.ipv4.udp_rmem_min = 16384' . PHP_EOL . 'net.core.rmem_default = 262144' . PHP_EOL . 'net.core.rmem_max = 268435456' . PHP_EOL . 'net.ipv4.tcp_wmem = 8192 65536 134217728' . PHP_EOL . 'net.ipv4.udp_wmem_min = 16384' . PHP_EOL . 'net.core.wmem_default = 262144' . PHP_EOL . 'net.core.wmem_max = 268435456' . PHP_EOL . 'net.core.somaxconn = 1000000' . PHP_EOL . 'net.core.netdev_max_backlog = 250000' . PHP_EOL . 'net.core.optmem_max = 65535' . PHP_EOL . 'net.ipv4.tcp_max_tw_buckets = 1440000' . PHP_EOL . 'net.ipv4.tcp_max_orphans = 16384' . PHP_EOL . 'net.ipv4.ip_local_port_range = 2000 65000' . PHP_EOL . 'net.ipv4.tcp_no_metrics_save = 1' . PHP_EOL . 'net.ipv4.tcp_slow_start_after_idle = 0' . PHP_EOL . 'net.ipv4.tcp_fin_timeout = 15' . PHP_EOL . 'net.ipv4.tcp_keepalive_time = 300' . PHP_EOL . 'net.ipv4.tcp_keepalive_probes = 5' . PHP_EOL . 'net.ipv4.tcp_keepalive_intvl = 15' . PHP_EOL . 'fs.file-max=20970800' . PHP_EOL . 'fs.nr_open=20970800' . PHP_EOL . 'fs.aio-max-nr=20970800' . PHP_EOL . 'net.ipv4.tcp_timestamps = 1' . PHP_EOL . 'net.ipv4.tcp_window_scaling = 1' . PHP_EOL . 'net.ipv4.tcp_mtu_probing = 1' . PHP_EOL . 'net.ipv4.route.flush = 1' . PHP_EOL . 'net.ipv6.route.flush = 1';
 		$rInstallDir = BIN_PATH . 'install/';
+		$rLegacyLb = false;
 
 		if ($rType == 1) {
 			$rPackages = ProxyInstallFlow::getPackages();
@@ -119,6 +120,18 @@ class ServerInstallCommand implements CommandInterface {
 				echo 'Failed to prepare proxy archive: ' . $rProxyResult['error'] . "\n";
 				return 1;
 			}
+		} elseif ($rType == 2 && defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			// Self-hosted build: the legacy load balancer, installed from MAIN's own
+			// files (installLegacyLb). No cluster API, no xcvm_core, no download.
+			$rLegacyLb = true;
+			foreach (['loadbalancer.tar.gz', 'binaries_ubuntu_24.tar.gz', 'runtime_packages.txt'] as $rNeed) {
+				if (!is_file($rInstallDir . $rNeed)) {
+					$db->query('UPDATE `servers` SET `status` = 4 WHERE `id` = ?;', $rServerID);
+					echo 'MAIN has no ' . $rInstallDir . $rNeed . " (it is made by the self-hosted installer). Exiting\n";
+					return 1;
+				}
+			}
+			LbInstallFlow::writeInstallMetadata($rInstallDir, $rServerID, $rUsername, $rPort);
 		} elseif ($rType == 2) {
 			// Load-balancer nodes are a licensed capability — an unlicensed
 			// panel (no valid key, or attribution removed) stays usable locally
@@ -219,6 +232,10 @@ class ServerInstallCommand implements CommandInterface {
 		$rVersion = trim($rOS['output']);
 		$rDistID = strtolower(trim($this->runSSH($rConn, 'lsb_release -is 2>/dev/null || (. /etc/os-release && echo $ID)')['output']));
 		echo "\nRemote OS: {$rDistID} {$rVersion}\n";
+
+		if ($rLegacyLb) {
+			return $this->installLegacyLb($rConn, $rRunSSH, $rSendFileSSH, $rServers, $rServerID, $rDistID, $rVersion, $rHost, $rHTTPPort, $rHTTPSPort, $rUpdateSysctl, $rSysCtl, $rInstallDir, $db);
+		}
 
 		// The binaries release builds PHP and nginx for these only, and the LB
 		// archive carries neither: anywhere else the node would get no PHP.
@@ -459,6 +476,124 @@ class ServerInstallCommand implements CommandInterface {
 		}
 		unlink($rInstallDir . $rServerID . '.json');
 
+		return 0;
+	}
+
+	/**
+	 * Self-hosted build: a load balancer the 2.1.1 way. Its code is MAIN's
+	 * loadbalancer.tar.gz and the bundled PHP/nginx, sent over this SSH
+	 * session; its config.ini points the node at MAIN's MariaDB and Redis
+	 * (XC_VM::config_export_lb), and MAIN grants the node's IP. MAIN reaches it
+	 * on its /api endpoint with live_streaming_pass (InternalApiController).
+	 */
+	private function installLegacyLb($rConn, callable $rRunSSH, callable $rSendFileSSH, array $rServers, int $rServerID, string $rDistID, string $rVersion, string $rHost, int $rHTTPPort, int $rHTTPSPort, int $rUpdateSysctl, string $rSysCtl, string $rInstallDir, $db): int {
+		$rFail = static function (string $rWhy) use ($db, $rServerID): int {
+			$db->query('UPDATE `servers` SET `status` = 4 WHERE `id` = ?;', $rServerID);
+			echo $rWhy . " Exiting\n";
+			return 1;
+		};
+		if ($rDistID !== 'ubuntu' || explode('.', $rVersion)[0] !== '24') {
+			return $rFail("Unsupported system: {$rDistID} {$rVersion}. The self-hosted build installs load balancers on Ubuntu 24.04 only.");
+		}
+		if (!method_exists('XC_VM', 'config_export_lb')) {
+			return $rFail('This panel has no XC_VM::config_export_lb (the self-hosted core class).');
+		}
+		$rMainHost = (string) $rServers[SERVER_ID]['server_ip'];
+		$rConfig = \XC_VM::config_export_lb($rServerID, $rMainHost);
+		if ($rConfig === false) {
+			return $rFail('Could not build the node configuration from MAIN\'s (' . \XC_VM::last_error() . ').');
+		}
+
+		// Packages: Ubuntu's own repositories only.
+		$rPackages = array_values(array_unique(array_merge(
+			LbInstallFlow::getPackages('ubuntu', '24.04'),
+			array_values(array_filter(array_map('trim', file($rInstallDir . 'runtime_packages.txt') ?: []), static fn(string $l): bool => $l !== '' && $l[0] !== '#'))
+		)));
+		$this->updateSystemAndInstallPackages($rConn, $rRunSSH, $rPackages, 2);
+
+		if (!LbInstallFlow::stashNodeConfig($rConn, $rRunSSH)) {
+			return $rFail("Could not preserve the node's configuration before reinstall!");
+		}
+		$this->prepareInstallRoot($rConn, $rRunSSH, 2);
+
+		// The archive and the binaries, from MAIN, into a private directory.
+		$rDir = LbInstallFlow::privateDir($rConn, $rRunSSH);
+		if ($rDir === null) {
+			return $rFail('Could not create a private directory on the node!');
+		}
+		foreach (['loadbalancer.tar.gz' => MAIN_HOME, 'binaries_ubuntu_24.tar.gz' => BIN_PATH] as $rFile => $rTarget) {
+			echo 'Sending ' . $rFile . "\n";
+			$rLocalSum = (string) hash_file('sha256', $rInstallDir . $rFile);
+			if (!call_user_func($rSendFileSSH, $rConn, $rInstallDir . $rFile, $rDir . '/' . $rFile, false)) {
+				call_user_func($rRunSSH, $rConn, 'sudo rm -rf ' . $rDir);
+				return $rFail('Could not send ' . $rFile . ' to the node!');
+			}
+			$rRemoteSum = trim(explode(' ', trim((string) call_user_func($rRunSSH, $rConn, 'sudo sha256sum ' . $rDir . '/' . $rFile)['output']))[0]);
+			if (!hash_equals($rLocalSum, $rRemoteSum)) {
+				call_user_func($rRunSSH, $rConn, 'sudo rm -rf ' . $rDir);
+				return $rFail($rFile . ' arrived damaged on the node (SHA-256 ' . ($rRemoteSum === '' ? 'none' : $rRemoteSum) . ').');
+			}
+			echo 'Extracting ' . $rFile . "\n";
+			call_user_func($rRunSSH, $rConn, 'sudo mkdir -p ' . $rTarget . ' && sudo tar -xzf ' . $rDir . '/' . $rFile . ' -C ' . $rTarget);
+		}
+		call_user_func($rRunSSH, $rConn, 'sudo rm -rf ' . $rDir);
+		$rCheck = trim((string) call_user_func($rRunSSH, $rConn, 'test -f ' . MAIN_HOME . 'console.php && ' . PHP_BIN . ' -v >/dev/null 2>&1 && echo OK')['output']);
+		if ($rCheck !== 'OK') {
+			return $rFail('The files did not extract, or the bundled PHP does not run on the node!');
+		}
+		call_user_func($rRunSSH, $rConn, 'sudo chmod 0755 ' . BIN_PATH . 'ffmpeg_bin/*/* 2>/dev/null; true');
+		LbInstallFlow::restoreNodeConfig($rConn, $rRunSSH);
+
+		if (!LbInstallFlow::ensureRamdisks($rConn, $rRunSSH)) {
+			return $rFail('Could not add the ramdisk mounts to /etc/fstab on the node.');
+		}
+		if (!LbInstallFlow::applySysctl($rConn, $rRunSSH, $rSendFileSSH, $rUpdateSysctl, $rSysCtl, $rServerID)) {
+			return $rFail('Could not apply the sysctl configuration on the node.');
+		}
+
+		// config.ini: written here 0600, sent, and removed at once.
+		echo "Writing the node configuration\n";
+		call_user_func($rRunSSH, $rConn, 'sudo mkdir -p ' . CONFIG_PATH . ' && sudo rm -f ' . CONFIG_PATH . 'config.enc');
+		$rTmp = TMP_PATH . bin2hex(random_bytes(16)) . '_config.ini';
+		$rOld = umask(0077);
+		file_put_contents($rTmp, $rConfig);
+		umask($rOld);
+		$rSent = call_user_func($rSendFileSSH, $rConn, $rTmp, CONFIG_PATH . 'config.ini', false);
+		@unlink($rTmp);
+		unset($rConfig);
+		if (!$rSent) {
+			return $rFail('Could not upload the node configuration!');
+		}
+		if (!LbInstallFlow::provisionOpensslExtra($rConn, $rRunSSH, $rSendFileSSH, CONFIG_PATH . 'openssl_extra')) {
+			return $rFail('Could not upload OPENSSL_EXTRA!');
+		}
+		call_user_func($rRunSSH, $rConn, 'sudo chown -R xc_vm:xc_vm ' . CONFIG_PATH . ' && sudo chmod 0600 ' . CONFIG_PATH . 'config.ini');
+
+		$this->installSystemdService($rConn, $rRunSSH, $rSendFileSSH, $rServerID);
+		$rServices = LbInstallFlow::configureRuntime($rConn, $rSendFileSSH, $rRunSSH, $rServers, $rServerID, false);
+		// MAIN's MariaDB grant for the node's IP (XC_VM::db_grant).
+		$this->finalizeHostAfterRuntime($rConn, $rRunSSH, $rHost, true);
+		LbInstallFlow::runStartup($rConn, $rRunSSH, true);
+
+		// Read back, as xc_vm: the node knows itself as this load balancer and
+		// reaches MAIN's database and Redis.
+		$rProbe = '<?php $s = XC_VM::config_server(); $d = false; try { $p = XC_VM::db_connect(false); $d = $p !== false && (int) $p->query("SELECT 1")->fetchColumn() === 1; } catch (Throwable $e) {} $r = XC_VM::redis_connect(); echo json_encode(["server_id" => (int) ($s["server_id"] ?? 0), "is_lb" => (int) ($s["is_lb"] ?? 0), "db" => $d, "redis" => $r !== false]), "\n";';
+		$rProbeFile = '/tmp/xc_vm_probe_' . bin2hex(random_bytes(8)) . '.php';
+		call_user_func($rRunSSH, $rConn, 'echo ' . escapeshellarg(base64_encode($rProbe)) . ' | base64 -d > ' . $rProbeFile . ' && chmod 0644 ' . $rProbeFile);
+		$rOut = (string) call_user_func($rRunSSH, $rConn, 'sudo -u xc_vm ' . PHP_BIN . ' ' . $rProbeFile . '; rm -f ' . $rProbeFile)['output'];
+		$rLines = array_values(array_filter(explode("\n", trim($rOut))));
+		$rDoc = json_decode((string) end($rLines), true);
+		if (!is_array($rDoc) || ($rDoc['server_id'] ?? 0) !== $rServerID || ($rDoc['is_lb'] ?? 0) !== 1) {
+			return $rFail('The node does not read its configuration as this load balancer (' . trim($rOut) . ').');
+		}
+		if (empty($rDoc['db']) || empty($rDoc['redis'])) {
+			return $rFail('The node cannot reach MAIN\'s ' . (empty($rDoc['db']) ? 'MariaDB (port 3306)' : 'Redis (port 6379)') . ' at ' . $rMainHost . '. Allow the node\'s IP through MAIN\'s firewall, then reinstall.');
+		}
+		echo "The node reaches MAIN's database and Redis\n";
+
+		$db->query('UPDATE `servers` SET `status` = 1, `http_broadcast_port` = ?, `https_broadcast_port` = ?, `total_services` = ?, `serve_only` = 0 WHERE `id` = ?;', $rHTTPPort, $rHTTPSPort, $rServices, $rServerID);
+		@unlink($rInstallDir . $rServerID . '.json');
+		echo "Load balancer installed.\n";
 		return 0;
 	}
 

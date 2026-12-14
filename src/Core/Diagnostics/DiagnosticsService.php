@@ -176,6 +176,10 @@ class DiagnosticsService {
 	 * @return string|false  API response or false on failure
 	 */
 	public static function submitPanelLogs() {
+		// Self-hosted build: panel error logs stay on this server (upstream posts them to www.xcvm.tech).
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			return false;
+		}
 		$db = self::db();
 		ini_set('default_socket_timeout', 60);
 

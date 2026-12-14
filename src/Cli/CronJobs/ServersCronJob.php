@@ -219,8 +219,11 @@ class ServersCronJob implements CommandInterface {
 		// process and start a fresh generation; a plain presence check alone
 		// would keep trusting the wedged one forever.
 		$rWatchdogAlive = false;
+		$rHeartbeatOwn = !NodeRole::refusesConnects() && !NodeFlows::on(NodeFlows::TELEMETRY);
+		$rHeartbeat = intval($rServers[SERVER_ID]['last_check_ago'] ?? 0);
+		$rHeartbeatFresh = $rHeartbeatOwn && $rHeartbeat > 0 && time() - $rHeartbeat < 90;
 		foreach (ProcessManager::findProcessPIDs(['XC_VM[Watchdog]', 'console.php watchdog']) as $rWatchdogPID) {
-			if (ProcessManager::getProcessAge($rWatchdogPID) > 90) {
+			if (!$rHeartbeatFresh && ProcessManager::getProcessAge($rWatchdogPID) > 90) {
 				ProcessManager::kill($rWatchdogPID);
 				continue;
 			}

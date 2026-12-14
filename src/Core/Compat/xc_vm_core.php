@@ -116,7 +116,7 @@ if (!class_exists('XC_VM', false)) {
 			}
 			return [
 				'server_id' => (int) $rMain['server_id'],
-				'is_lb'     => (bool) intval($rMain['is_lb'] ?? 0),
+				'is_lb'     => intval($rMain['is_lb'] ?? 0) ? 1 : 0,
 			];
 		}
 
@@ -153,6 +153,40 @@ if (!class_exists('XC_VM', false)) {
 			}
 			$rIni['Redis'] = ['host' => $host, 'port' => $port, 'auth' => $auth];
 			return self::writeConfig($rIni);
+		}
+
+		/**
+		 * Self-hosted legacy load balancer (no cluster API): the config.ini text for
+		 * load balancer $server_id, from MAIN's own config. Its database and Redis are
+		 * MAIN's, reached at $main_host; MAIN grants that node's IP with db_grant().
+		 * MAIN only; false on a load balancer or when MAIN's config is incomplete.
+		 * The caller writes it to the node (0600) and deletes any local copy.
+		 */
+		public static function config_export_lb(int $server_id, string $main_host): string|false {
+			$rMain = self::config()['XC_VM'] ?? [];
+			if (intval($rMain['is_lb'] ?? 0) || $server_id <= 0 || !preg_match('/^[A-Za-z0-9.:-]+$/', $main_host)) {
+				self::$rLastError = 'RECORD:is_lb';
+				return false;
+			}
+			$rDb = self::db();
+			$rRedis = self::redisSettings();
+			if ($rDb['username'] === '' || $rRedis['auth'] === '') {
+				self::$rLastError = 'CONFIG:missing';
+				return false;
+			}
+			$rIni = [
+				'XC_VM'     => ['hostname' => $main_host, 'database' => $rDb['database'], 'port' => $rDb['port'], 'server_id' => $server_id, 'is_lb' => 1],
+				'Encrypted' => ['username' => $rDb['username'], 'password' => $rDb['password']],
+				'Redis'     => ['host' => $main_host, 'port' => $rRedis['port'], 'auth' => $rRedis['auth']],
+			];
+			$rOut = "; XC_VM load balancer configuration (self-hosted build: plain text, keep this file 0600)\n";
+			foreach ($rIni as $rSection => $rValues) {
+				$rOut .= "\n[" . $rSection . "]\n";
+				foreach ($rValues as $rKey => $rValue) {
+					$rOut .= str_pad((string) $rKey, 12) . "=   " . self::iniValue($rValue) . "\n";
+				}
+			}
+			return $rOut;
 		}
 
 		/** On a load balancer: replace the DB password only. Refuses on MAIN. */
@@ -415,6 +449,15 @@ if (!class_exists('XC_VM', false)) {
 				return false;
 			}
 			@chmod($rTmp, $rMode);
+			// Written by root (status, root crons): hand the file to the directory's owner
+			// (xc_vm), as the panel reads it from PHP-FPM and the daemons as that user.
+			if (function_exists('posix_geteuid') ? posix_geteuid() === 0 : getmyuid() === 0) {
+				$rStat = @stat(dirname($rFile));
+				if ($rStat !== false) {
+					@chown($rTmp, $rStat['uid']);
+					@chgrp($rTmp, $rStat['gid']);
+				}
+			}
 			if (!@rename($rTmp, $rFile)) {
 				@unlink($rTmp);
 				return false;
