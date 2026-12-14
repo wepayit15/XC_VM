@@ -57,6 +57,9 @@ class ModuleUpdateChecker {
 	 * @return string|null Version string, or null if nothing newer / not checkable.
 	 */
 	public function latestAvailable(array $module): ?string {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			return null;
+		}
 		$this->lastError = null;
 
 		$update    = is_array($module['update'] ?? null) ? $module['update'] : [];

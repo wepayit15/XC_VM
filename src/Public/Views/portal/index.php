@@ -36,14 +36,12 @@ $initialCode = trim((string)($_GET['code'] ?? ''));
     <link rel="icon" type="image/x-icon" href="/assets/admin/img/favicon/favicon.ico">
 
     <!-- Fonts: Public Sans & JetBrains Mono (Platform Standard) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500;1,600;1,700&display=swap">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="/assets/fonts/fonts.css">
+    <link rel="stylesheet" href="/assets/fonts/fonts.css">
 
     <!-- Tabler Icons -->
     <link rel="stylesheet" href="/assets/admin/vendor/fonts/iconify-icons.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
+    <link rel="stylesheet" href="/assets/admin/vendor/fonts/tabler/tabler-icons.min.css">
 
     <!-- Core Platform Styles (Bootstrap 5 + Vuexy Theme) -->
     <link rel="stylesheet" href="/assets/admin/vendor/css/bootstrap.css">

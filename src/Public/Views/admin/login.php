@@ -102,20 +102,18 @@ if (!isset($_SESSION['hash'])) {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="robots" content="noindex,nofollow">
         <link rel="icon" type="image/x-icon" href="assets/img/favicon.ico">
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <?php if ($rClassicLogin): ?>
-            <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
+            <link rel="stylesheet" href="/assets/fonts/fonts.css">
             <link rel="stylesheet" href="assets/vendor/css/bootstrap.css">
             <link rel="stylesheet" href="assets/vendor/css/custom.css">
             <link rel="stylesheet" href="assets/xcvm/login-classic.css?v=1">
             <script src="assets/xcvm/login-theme.js?v=3"></script>
         <?php else: ?>
-            <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Share+Tech+Mono&display=swap">
+            <link rel="stylesheet" href="/assets/fonts/fonts.css">
             <link rel="stylesheet" href="assets/xcvm/login.css?v=scifi-1">
         <?php endif; ?>
         <?php if ($rIsRtl): ?>
-            <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap">
+            <link rel="stylesheet" href="/assets/fonts/fonts.css">
             <link rel="stylesheet" href="assets/xcvm/rtl.css">
         <?php endif; ?>
     </head>

@@ -67,6 +67,9 @@ class ProxyArchiveUpdater {
 	 *         action ∈ {skip, download, local, stale-fallback, error}.
 	 */
 	public function ensure(bool $force = false, bool $forceLocal = false): array {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			return ['version' => null, 'action' => 'skipped', 'error' => 'offline build'];
+		}
 		$rIndex = $this->readIndex();
 
 		// Kill-switch / air-gapped: trust the local file, do not touch the network.

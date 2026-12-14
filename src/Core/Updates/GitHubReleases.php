@@ -261,6 +261,9 @@ class GitHubReleases {
 	 * @throws \Exception If the request fails.
 	 */
 	protected function fetchRawReleases(string $repo, string $cacheFile): array {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			return [];
+		}
 		if ($this->isCacheValid($cacheFile)) {
 			error_log("Using cached releases (channel: {$this->channel}) from {$cacheFile}");
 			$cache = $this->loadCache($cacheFile);
@@ -443,6 +446,9 @@ class GitHubReleases {
 	 * @throws \Exception If the request fails.
 	 */
 	protected function makeRequest(string $url): string {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			throw new \Exception('Remote requests are disabled in the self-hosted build');
+		}
 		$ch = curl_init($url);
 		curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 		curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);

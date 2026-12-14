@@ -80,9 +80,7 @@ $xmIsRtl       = \XcVm\Core\Localization\Translator::isRtl($xmCurrentLang);
     <link rel="icon" type="image/x-icon" href="assets/img/favicon/favicon.ico">
 
     <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500;1,600;1,700&display=swap">
+    <link rel="stylesheet" href="/assets/fonts/fonts.css">
 
     <!-- Icons: Bootstrap 5 chrome uses Tabler (iconify) -->
     <link rel="stylesheet" href="assets/vendor/fonts/iconify-icons.css">
@@ -100,7 +98,7 @@ $xmIsRtl       = \XcVm\Core\Localization\Translator::isRtl($xmCurrentLang);
     <?php xc_newui_vendor_css(xc_newui_vendors_wanted()); ?>
     <link rel="stylesheet" href="assets/xcvm/custom.css">
     <?php if ($xmIsRtl): ?>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&display=swap">
+        <link rel="stylesheet" href="/assets/fonts/fonts.css">
         <link rel="stylesheet" href="assets/xcvm/rtl.css">
     <?php endif; ?>
 

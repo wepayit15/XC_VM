@@ -83,6 +83,10 @@ class UpdateCommand implements CommandInterface {
 
 		switch ($rCommand) {
 			case 'update':
+				if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+					echo "Self-hosted build: online updates are disabled. Install a newer self-hosted package instead.\n";
+					return 0;
+				}
 				UpdateLogger::reset();
 				if (!$this->assertRunAsRoot()) {
 					return 1;

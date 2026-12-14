@@ -65,6 +65,10 @@ class XcvmCoreCommand implements CommandInterface {
 	}
 
 	public function execute(array $rArgs): int {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			echo "Self-hosted build: xcvm_core is replaced by the bundled open PHP core; nothing to install.\n";
+			return 0;
+		}
 		if (in_array('status', $rArgs, true)) {
 			return $this->status();
 		}

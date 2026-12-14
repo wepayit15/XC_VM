@@ -2,6 +2,7 @@
 
 namespace XcVm\Public\Controllers\Api;
 
+use XcVm\Core\Auth\BruteforceGuard;
 use XcVm\Core\Cluster\ClusterSettings;
 use XcVm\Core\Cluster\Redactor;
 use XcVm\Core\Config\SettingsManager;
@@ -29,6 +30,41 @@ use XcVm\Streaming\Fanout\FanoutClient;
  */
 
 class InternalApiController {
+	/** Set on a rejected request, so shutdown() records it for flood protection. */
+	private bool $deny = false;
+
+	/**
+	 * Self-hosted build: the legacy HTTP /api a load balancer serves to MAIN.
+	 * Authenticated by the panel's live-streaming password and the source IP
+	 * (one of the cluster's servers), as in XC_VM 2.1.1.
+	 */
+	public function index(): void {
+		set_time_limit(0);
+		$rRequest = RequestManager::getAll();
+		$rSettings = SettingsManager::getAll();
+		$rPass = (string) ($rSettings['live_streaming_pass'] ?? '');
+		if ($rPass === '' || empty($rRequest['password']) || !hash_equals($rPass, (string) $rRequest['password'])) {
+			$this->deny = true;
+			generateError('INVALID_API_PASSWORD');
+		}
+		unset($rRequest['password']);
+		if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ServerRepository::getAllowedIPs(), true)) {
+			$this->deny = true;
+			generateError('API_IP_NOT_ALLOWED');
+		}
+		$this->dispatch((string) ($rRequest['action'] ?? ''), $rRequest, $rSettings);
+	}
+
+	public function shutdown(): void {
+		global $db;
+		if ($this->deny) {
+			BruteforceGuard::checkFlood();
+		}
+		if (is_object($db)) {
+			$db->close_mysql();
+		}
+	}
+
 	/**
 	 * Run one system action for a signed `node.rpc` command (cluster:exec on
 	 * the node, Phase 4): the same handlers as the legacy /api, without its

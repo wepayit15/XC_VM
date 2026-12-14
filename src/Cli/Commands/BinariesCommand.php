@@ -27,6 +27,10 @@ class BinariesCommand implements CommandInterface {
 	}
 
 	public function execute(array $rArgs): int {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			echo "Self-hosted build: binaries are bundled; no download.\n";
+			return 0;
+		}
 		if (posix_getpwuid(posix_geteuid())['name'] != 'root') {
 			echo "Please run as root!\n";
 			return 1;

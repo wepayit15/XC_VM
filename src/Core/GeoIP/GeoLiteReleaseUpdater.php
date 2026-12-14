@@ -35,6 +35,9 @@ class GeoLiteReleaseUpdater {
 	 * version once both are in place. Returns true when any file failed to download.
 	 */
 	public function updateGeoLite(bool $rForce): bool {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			return false;
+		}
 		$rVersion = $this->rRepo->getReleases()[0] ?? null;
 		if ($rVersion === null) {
 			echo "[ERROR] GeoLite2: release metadata unavailable\n";
@@ -59,6 +62,9 @@ class GeoLiteReleaseUpdater {
 	 * version — the exact same path as {@see updateGeoLite()}.
 	 */
 	public function updateIsp(bool $rForce): void {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			return;
+		}
 		$rVersion = $this->rRepo->getReleases()[0] ?? null;
 		if ($rVersion === null) {
 			return;

@@ -72,6 +72,10 @@ class FfmpegBuildsCommand implements CommandInterface {
 	}
 
 	public function execute(array $rArgs): int {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			echo "Self-hosted build: ffmpeg builds are bundled; no download.\n";
+			return 0;
+		}
 		if ($this->rBase === null && (posix_getpwuid(posix_geteuid())['name'] ?? '') !== 'xc_vm') {
 			echo "Please run as xc_vm (sudo -u xc_vm console.php ffmpeg).\n";
 			return 1;

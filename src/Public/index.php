@@ -11,6 +11,7 @@ use XcVm\Public\Controllers\Api\ActiveCodeApiController;
 use XcVm\Public\Controllers\Api\AdminApiController;
 use XcVm\Public\Controllers\Api\Enigma2ApiController;
 use XcVm\Public\Controllers\Api\EpgApiController;
+use XcVm\Public\Controllers\Api\InternalApiController;
 use XcVm\Public\Controllers\Api\MetricsController;
 use XcVm\Public\Controllers\Api\PlayerApiController;
 use XcVm\Public\Controllers\Api\PlaylistApiController;
@@ -178,6 +179,8 @@ if (isset($rawScope) && $rawScope === 'api' && !empty($_SERVER['XC_API'])) {
 		'active_code'  => [ActiveCodeApiController::class,   'web'],
 		'active_codes' => [ActiveCodeApiController::class,   'web'],
 		// MAIN only: nginx routes them there, and the load balancer build has no controller.
+		// Self-hosted build: legacy MAIN -> load balancer control API (password + IP allowlist).
+		'internal'     => [InternalApiController::class,     'web'],
 		'metrics'      => [MetricsController::class,         'web'],
 		'healthz'      => [MetricsController::class,         'web'],
 	];
@@ -188,7 +191,7 @@ if (isset($rawScope) && $rawScope === 'api' && !empty($_SERVER['XC_API'])) {
 	}
 
 	[$rControllerClass, $rBootstrapKind] = $rApiEndpoints[$rApiName];
-	$rFilename = (in_array($rApiName, ['active_code', 'active_codes'], true) ? 'active_code' : $rApiName);
+	$rFilename = (in_array($rApiName, ['active_code', 'active_codes'], true) ? 'active_code' : ($rApiName === 'internal' ? 'api' : $rApiName));
 
 	if ($rBootstrapKind === 'stream') {
 		StreamingRequestBootstrap::init($rFilename);

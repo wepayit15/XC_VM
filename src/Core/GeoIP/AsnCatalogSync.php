@@ -44,6 +44,9 @@ class AsnCatalogSync {
 	 * @return array{downloaded: bool, upserted: int, removed: int, skipped?: string}
 	 */
 	public static function run(bool $force = false): array {
+		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
+			return ['downloaded' => false, 'upserted' => 0, 'removed' => 0, 'skipped' => 'offline'];
+		}
 		$rDownloaded = self::download($force);
 		$rStats = self::sync();
 		$rStats['downloaded'] = $rDownloaded;
