@@ -570,9 +570,19 @@ class ServerInstallCommand implements CommandInterface {
 		call_user_func($rRunSSH, $rConn, 'sudo chown -R xc_vm:xc_vm ' . CONFIG_PATH . ' && sudo chmod 0600 ' . CONFIG_PATH . 'config.ini');
 
 		$this->installSystemdService($rConn, $rRunSSH, $rSendFileSSH, $rServerID);
+		$rServers[$rServerID]['http_broadcast_port'] = $rHTTPPort;
+		$rServers[$rServerID]['https_broadcast_port'] = $rHTTPSPort;
 		$rServices = LbInstallFlow::configureRuntime($rConn, $rSendFileSSH, $rRunSSH, $rServers, $rServerID, false);
-		// MAIN's MariaDB grant for the node's IP (XC_VM::db_grant).
-		$this->finalizeHostAfterRuntime($rConn, $rRunSSH, $rHost, true);
+		// The node's listen ports (2.1.1 wrote them here; 2.7.4's cluster flow does it elsewhere).
+		call_user_func($rRunSSH, $rConn, LbInstallFlow::sudoWrite('listen ' . $rHTTPPort . ';', MAIN_HOME . 'bin/nginx/conf/ports/http.conf'));
+		call_user_func($rRunSSH, $rConn, LbInstallFlow::sudoWrite('listen ' . $rHTTPSPort . ' ssl;', MAIN_HOME . 'bin/nginx/conf/ports/https.conf'));
+		call_user_func($rRunSSH, $rConn, LbInstallFlow::sudoWrite('listen ' . (intval($rServers[$rServerID]['rtmp_port'] ?? 0) ?: 8880) . ';', MAIN_HOME . 'bin/nginx_rtmp/conf/port.conf'));
+		// MAIN's MariaDB grant for the node's IP (XC_VM::db_grant), before the node starts.
+		if (!\XC_VM::db_grant($rHost)) {
+			return $rFail('MAIN could not grant ' . $rHost . ' on its database (' . \XC_VM::last_error() . ').');
+		}
+		echo 'Granted ' . $rHost . " on MAIN's database\n";
+		$this->finalizeHostAfterRuntime($rConn, $rRunSSH, $rHost, false);
 		LbInstallFlow::runStartup($rConn, $rRunSSH, true);
 
 		// Read back, as xc_vm: the node knows itself as this load balancer and

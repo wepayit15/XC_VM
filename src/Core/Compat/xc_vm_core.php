@@ -356,10 +356,16 @@ if (!class_exists('XC_VM', false)) {
 			}
 			$rUser = $rPdo->quote($rDb['username']);
 			$rHost = $rPdo->quote($host);
-			$rPdo->exec('CREATE USER IF NOT EXISTS ' . $rUser . '@' . $rHost . ' IDENTIFIED BY ' . $rPdo->quote($rDb['password']));
-			$rPdo->exec('ALTER USER ' . $rUser . '@' . $rHost . ' IDENTIFIED BY ' . $rPdo->quote($rDb['password']));
-			$rPdo->exec('GRANT SELECT, INSERT, UPDATE, DELETE, DROP, ALTER ON `' . str_replace('`', '', $rDb['database']) . '`.* TO ' . $rUser . '@' . $rHost);
-			$rPdo->exec('FLUSH PRIVILEGES');
+			// CREATE USER / GRANT take effect at once: no FLUSH PRIVILEGES (the panel
+			// user has no RELOAD privilege).
+			try {
+				$rPdo->exec('CREATE USER IF NOT EXISTS ' . $rUser . '@' . $rHost . ' IDENTIFIED BY ' . $rPdo->quote($rDb['password']));
+				$rPdo->exec('ALTER USER ' . $rUser . '@' . $rHost . ' IDENTIFIED BY ' . $rPdo->quote($rDb['password']));
+				$rPdo->exec('GRANT SELECT, INSERT, UPDATE, DELETE, DROP, ALTER ON `' . str_replace('`', '', $rDb['database']) . '`.* TO ' . $rUser . '@' . $rHost);
+			} catch (\PDOException $e) {
+				self::$rLastError = 'DB:' . $e->getMessage();
+				return false;
+			}
 			return true;
 		}
 
@@ -375,7 +381,6 @@ if (!class_exists('XC_VM', false)) {
 			}
 			try {
 				$rPdo->exec('DROP USER IF EXISTS ' . $rPdo->quote($rDb['username']) . '@' . $rPdo->quote($host));
-				$rPdo->exec('FLUSH PRIVILEGES');
 			} catch (\PDOException $e) {
 				return false;
 			}
