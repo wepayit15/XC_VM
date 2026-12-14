@@ -66,7 +66,7 @@ if (!class_exists(SessionManager::class, false)) {
 // script directly — the get_included_files() count is unreliable now that a
 // standalone entry loads the bootstrap above.
 $rICount = (!empty($GLOBALS['__forcePostMode'])
-	|| realpath((string) (get_included_files()[0] ?? '')) === realpath(__FILE__)) ? 1 : 2;
+	|| realpath((string) (array_values(array_diff(get_included_files(), [realpath((string) ini_get('auto_prepend_file') ?: '/nonexistent')]))[0] ?? '')) === realpath(__FILE__)) ? 1 : 2;
 SessionManager::start('admin');
 SessionManager::requireAuth();
 global $db, $rSettings, $rMobile, $rServers, $rProxyServers, $rDetect,

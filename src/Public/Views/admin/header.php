@@ -19,7 +19,7 @@ use XcVm\Core\Module\NavbarItem;
 use XcVm\Core\Module\NavbarRegistry;
 use XcVm\Domain\User\UiPrefs;
 
-if (count(get_included_files()) == 1) {
+if (count(array_values(array_diff(get_included_files(), [realpath((string) ini_get('auto_prepend_file') ?: '/nonexistent')]))) == 1) {
     exit();
 }
 

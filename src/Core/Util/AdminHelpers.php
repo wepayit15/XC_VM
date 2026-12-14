@@ -394,7 +394,7 @@ class AdminHelpers {
 			return strtolower(PAGE_NAME);
 		}
 
-		return strtolower(basename(get_included_files()[0], '.php'));
+		return strtolower(basename((string) (array_values(array_diff(get_included_files(), [realpath((string) ini_get('auto_prepend_file') ?: '/nonexistent')]))[0] ?? ''), '.php'));
 	}
 
 	/**
