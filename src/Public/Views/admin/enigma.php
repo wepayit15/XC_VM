@@ -237,6 +237,22 @@ if ($rIsEdit && !empty($rUser['custom_data'])) {
                                     <?php endforeach; ?>
                                 </select>
                             </div>
+                            <div class="col-md-12">
+                                <label class="form-label" for="allowed_countries">Allowed Countries <i title="Viewers on this line can only play from these countries. Replaces the global Allowed Countries (Settings &gt; Streaming) for this line. Leave empty to use the global list." class="icon-base ti tabler-help-circle text-secondary"></i></label>
+                                <select name="allowed_countries[]" id="allowed_countries" class="form-select" multiple="multiple" data-placeholder="Global list (Settings)">
+                                    <?php $rLineCountries = \XcVm\Domain\Line\LineCountries::of($rIsEdit ? (array) $rUser : []); foreach (GeoReference::countries() as $rCountry): if ((string) $rCountry['id'] === '') { continue; } ?>
+                                        <option value="<?= htmlspecialchars((string) $rCountry['id'], ENT_QUOTES); ?>" <?= in_array((string) $rCountry['id'], $rLineCountries, true) ? 'selected' : ''; ?>><?= htmlspecialchars((string) $rCountry['name'], ENT_QUOTES); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <script>
+                                document.addEventListener('DOMContentLoaded', function () {
+                                    var $ = window.jQuery;
+                                    if (!$ || !$.fn.select2) { return; }
+                                    var $s = $('#allowed_countries'), $p = $s.closest('.tab-pane');
+                                    $s.select2({ width: '100%', placeholder: 'Global list (Settings)', dropdownParent: $p.length ? $p : $(document.body) });
+                                });
+                                </script>
+                            </div>
                         </div>
 
                         <div class="mb-6">

@@ -346,6 +346,7 @@ class MagService {
 			}
 
 			$rUserArray['allowed_outputs'] = '[' . implode(',', [1, 2]) . ']';
+			$rUserArray['allowed_countries'] = \XcVm\Domain\Line\LineCountries::encode($rData['allowed_countries'] ?? null);
 			$rDevice = $rArray;
 			$rDevice['user'] = $rUserArray;
 

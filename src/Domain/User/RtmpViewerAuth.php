@@ -87,9 +87,9 @@ final class RtmpViewerAuth {
 
 		$rCountryCode = (string) (GeoIPService::getIPInfo($rIP)['country']['iso_code'] ?? '');
 		if ($rCountryCode !== '') {
-			$rForceCountry = !empty($rUserInfo['forced_country']);
+			$rForceCountry = !empty($rUserInfo['forced_country']) || \XcVm\Domain\Line\LineCountries::of($rUserInfo) !== [];
 			$rAllowCountries = (array) ($rSettings['allow_countries'] ?? []);
-			if ($rForceCountry && $rUserInfo['forced_country'] != 'ALL' && $rCountryCode != $rUserInfo['forced_country']) {
+			if (\XcVm\Domain\Line\LineCountries::refuses($rUserInfo, (string) $rCountryCode) || (!empty($rUserInfo['forced_country']) && $rUserInfo['forced_country'] != 'ALL' && $rCountryCode != $rUserInfo['forced_country'])) {
 				return $rRefuse('COUNTRY_DISALLOW');
 			}
 			if (!$rForceCountry && !in_array('ALL', $rAllowCountries) && !in_array($rCountryCode, $rAllowCountries)) {

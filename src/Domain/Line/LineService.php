@@ -296,6 +296,7 @@ class LineService {
 			}
 
 			$rArray['allowed_outputs'] = '[' . implode(',', array_map('intval', $rOutputs)) . ']';
+			$rArray['allowed_countries'] = \XcVm\Domain\Line\LineCountries::encode($rData['allowed_countries'] ?? null);
 
 			$rArray = \XcVm\Domain\Stream\CategoryTemplateService::applyCustomData($rData, $rArray);
 			$rArray = \XcVm\Domain\Bouquet\ResellerBouquetPolicy::preserveOrder($rArray, $rLine ?? []);

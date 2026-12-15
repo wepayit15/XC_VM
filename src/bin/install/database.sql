@@ -741,6 +741,7 @@ CREATE TABLE IF NOT EXISTS `lines` (
   `as_number` varchar(30) COLLATE utf8_unicode_ci DEFAULT NULL,
   `isp_desc` mediumtext COLLATE utf8_unicode_ci,
   `forced_country` varchar(3) COLLATE utf8_unicode_ci DEFAULT NULL,
+  `allowed_countries` varchar(1024) COLLATE utf8_unicode_ci DEFAULT NULL,
   `bypass_ua` tinyint(4) DEFAULT '0',
   `play_token` mediumtext COLLATE utf8_unicode_ci,
   `last_expiration_video` int(11) DEFAULT NULL,

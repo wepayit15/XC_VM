@@ -136,8 +136,8 @@ class PlayerLoginController {
 		}
 
 		if (!empty($rCountryCode)) {
-			$rForceCountry = !empty($rUserInfo['forced_country']);
-			if ($rForceCountry && $rUserInfo['forced_country'] != 'ALL' && $rCountryCode != $rUserInfo['forced_country']) {
+			$rForceCountry = !empty($rUserInfo['forced_country']) || \XcVm\Domain\Line\LineCountries::of($rUserInfo) !== [];
+			if (\XcVm\Domain\Line\LineCountries::refuses($rUserInfo, (string) $rCountryCode) || (!empty($rUserInfo['forced_country']) && $rUserInfo['forced_country'] != 'ALL' && $rCountryCode != $rUserInfo['forced_country'])) {
 				BruteforceGuard::checkFlood();
 				return CLIENT_DISALLOWED;
 			}

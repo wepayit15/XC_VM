@@ -124,9 +124,9 @@ class BaseApiController {
 		}
 
 		if (!empty($rCountryCode)) {
-			$rForceCountry = !empty($rUserInfo['forced_country']);
+			$rForceCountry = !empty($rUserInfo['forced_country']) || \XcVm\Domain\Line\LineCountries::of($rUserInfo) !== [];
 
-			if ($rForceCountry && $rUserInfo['forced_country'] != 'ALL' && $rCountryCode != $rUserInfo['forced_country']) {
+			if (\XcVm\Domain\Line\LineCountries::refuses($rUserInfo, (string) $rCountryCode) || (!empty($rUserInfo['forced_country']) && $rUserInfo['forced_country'] != 'ALL' && $rCountryCode != $rUserInfo['forced_country'])) {
 				generateError('FORCED_COUNTRY_INVALID');
 			}
 
