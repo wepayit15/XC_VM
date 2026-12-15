@@ -28,7 +28,7 @@ use XcVm\Infrastructure\Database\DatabaseAware;
 final class ExpiryReminders {
 	use DatabaseAware;
 
-	/** The subscriber's message (MAG, Telegram): {date} its end, {line} the line's username. */
+	/** The subscriber's message (MAG, Telegram): {date} its end, {days} the days left, {line} the line's username. */
 	public const DEFAULT_MESSAGE = 'Your subscription ends on {date}. Contact your provider to renew it.';
 
 	/** Reminders kept after a line's expiry, to know what was sent. */
@@ -168,7 +168,7 @@ final class ExpiryReminders {
 	/** The subscriber's message for a line. */
 	public static function text(int $rExpires, string $rLine): string {
 		$rText = trim((string) SettingsManager::get('reminders_message')) ?: self::DEFAULT_MESSAGE;
-		return strtr($rText, ['{date}' => date('Y-m-d', $rExpires), '{line}' => $rLine]);
+		return strtr($rText, ['{date}' => date('Y-m-d', $rExpires), '{line}' => $rLine, '{days}' => (string) max(1, (int) ceil(($rExpires - time()) / 86400))]);
 	}
 
 	/** The enabled Telegram channel whose bot writes to subscribers (reminders_telegram), or null. */
