@@ -427,6 +427,8 @@ if __name__ == "__main__":
         run_command("systemctl restart xc_vm")
 
     install_bundled_modules()
+    # Bundled ASN catalog into Blocked ASN's (offline: load only, no download).
+    run_command(f"runuser -u xc_vm -- {INSTALL_HOME}/bin/php/bin/php {INSTALL_HOME}/console.php cron:maxmind --force >/dev/null 2>&1 || true")
 
     printc("=" * 60, col.OKGREEN)
     printc("INSTALLATION COMPLETED", col.OKGREEN, 1)
