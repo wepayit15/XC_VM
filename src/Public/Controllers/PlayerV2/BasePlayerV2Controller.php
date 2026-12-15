@@ -58,7 +58,7 @@ class BasePlayerV2Controller extends BasePlayerController {
 				$html = ob_get_clean();
 			}
 
-			$serverName = \XcVm\Core\Config\SettingsManager::get('server_name') ?: 'XC_VM';
+			$serverName = \XcVm\Core\Config\SettingsManager::get('server_name') ?: 'XC_DM';
 			$title = ($GLOBALS['_TITLE'] ?? 'Dashboard') . ' - ' . htmlspecialchars($serverName);
 			$page = defined('PAGE_NAME') ? PAGE_NAME : ($GLOBALS['_PAGE'] ?? $view);
 

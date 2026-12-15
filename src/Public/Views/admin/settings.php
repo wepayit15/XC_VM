@@ -3080,9 +3080,6 @@ use XcVm\Domain\Cluster\ReleaseCanary;
 								['Daemon (xc_fanout)', $FanoutVersion, 'bg-dark', ''],
 								['xcvm_core', $XcvmCoreVersion, '', '#e83e8c'],
 								['yt-dlp', $YtDlpVersion, '', '#20c997'],
-								['Licence', $License['status'], $License['status'] === 'Licensed' ? 'bg-success' : ($License['status'] === 'Unlicensed' ? 'bg-danger' : 'bg-secondary'), ''],
-								['HWID', $License['hwid'], '', '#6c757d'],
-								['Activation key', $License['key'], $License['key'] === 'Present' ? 'bg-success' : 'bg-secondary', ''],
 							];
 							// The cluster API's block (ClusterOverview::infoRows), none without the extension.
 							?>

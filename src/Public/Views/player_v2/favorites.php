@@ -5,7 +5,7 @@ use XcVm\Core\Config\SettingsManager;
 $code = $_SERVER['XC_CODE'] ?? '';
 $baseUrl = $code ? '/' . $code . '/' : '';
 $assetsPath = $baseUrl . 'assets/';
-$serverName = SettingsManager::get('server_name') ?: 'XC_VM';
+$serverName = SettingsManager::get('server_name') ?: 'XC_DM';
 ?>
 
 <!-- ─── Favorites Vault Page Header ─────────────────────────────────── -->

@@ -95,7 +95,7 @@ final class ExpiryReminders {
 		$rDone = ['lines' => 0, 'emails' => 0, 'mag' => 0, 'telegram' => 0, 'webhooks' => 0];
 		$rDue = self::due($rNow, self::days((string) SettingsManager::get('reminders_days')));
 		if ($rDue !== []) {
-			$rPanel = (string) (SettingsManager::get('server_name') ?: 'XC_VM');
+			$rPanel = (string) (SettingsManager::get('server_name') ?: 'XC_DM');
 			$rChannels = array_values(array_filter(AlertChannels::all(), static fn(array $rChannel): bool => (bool) $rChannel['enabled']));
 			$rResults = [];
 			if (!empty(SettingsManager::get('reminders_email'))) {

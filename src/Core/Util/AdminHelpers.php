@@ -236,7 +236,7 @@ class AdminHelpers {
 		$startYear = 2025;
 		$yearRange = ($startYear === (int) $currentYear) ? $startYear : "{$startYear}\u{2013}{$currentYear}";
 
-		return self::getAttribution() . " &nbsp;&middot;&nbsp; &copy; {$yearRange} &middot; v" . XC_VM_VERSION;
+		return 'XC_DM &middot; based on XC_VM by ' . self::getAttribution() . " &nbsp;&middot;&nbsp; &copy; {$yearRange} &middot; v" . XC_VM_VERSION;
 	}
 
 	/**

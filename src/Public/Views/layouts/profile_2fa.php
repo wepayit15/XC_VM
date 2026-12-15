@@ -42,7 +42,7 @@ $rSetupSecret = $rFactor === null ? Totp::newSecret() : null;
             <div class="d-none" id="twofactor-setup">
                 <p><?= $language::get('twofactor_setup_intro'); ?></p>
                 <div class="d-flex flex-wrap gap-6 align-items-center mb-4">
-                    <div id="twofactor-qr" class="bg-white" style="line-height: 0;" data-uri="<?= htmlspecialchars(Totp::uri($rSetupSecret, (string) $rUserInfo['username'], (string) (SettingsManager::get('server_name') ?: 'XC_VM')), ENT_QUOTES); ?>"></div>
+                    <div id="twofactor-qr" class="bg-white" style="line-height: 0;" data-uri="<?= htmlspecialchars(Totp::uri($rSetupSecret, (string) $rUserInfo['username'], (string) (SettingsManager::get('server_name') ?: 'XC_DM')), ENT_QUOTES); ?>"></div>
                     <code class="fs-5" style="user-select: all;"><?= htmlspecialchars(implode(' ', str_split($rSetupSecret, 4)), ENT_QUOTES); ?></code>
                 </div>
                 <div class="row g-3 align-items-end">

@@ -303,7 +303,7 @@ final class Alerts {
 		}
 		$rSent = 0;
 		$rChannels = array_values(array_filter(AlertChannels::all(), static fn(array $rChannel): bool => (bool) $rChannel['enabled']));
-		foreach (self::messages($rEvents, (string) (SettingsManager::get('server_name') ?: 'XC_VM')) as $rMessage) {
+		foreach (self::messages($rEvents, (string) (SettingsManager::get('server_name') ?: 'XC_DM')) as $rMessage) {
 			$rWanted = $rRules[$rMessage['rule']]['channels'];
 			$rResults = self::deliver(array_values(array_filter($rChannels, static fn(array $rChannel): bool => $rWanted === [] || in_array($rChannel['id'], $rWanted, true))), $rMessage, $rNow);
 			self::log($rMessage['rule'], $rMessage['kind'], $rMessage['title'], $rMessage['text'], $rResults, $rNow);
@@ -320,7 +320,7 @@ final class Alerts {
 	 * @return array<string, string> channel name => "ok" or the error
 	 */
 	public static function deliver(array $rChannels, array $rMessage, int $rNow): array {
-		$rPayload = ['event' => 'alert', 'state' => $rMessage['kind'], 'rule' => $rMessage['rule'], 'title' => $rMessage['title'], 'text' => $rMessage['text'], 'items' => $rMessage['items'] ?? [], 'panel' => (string) (SettingsManager::get('server_name') ?: 'XC_VM'), 'time' => $rNow];
+		$rPayload = ['event' => 'alert', 'state' => $rMessage['kind'], 'rule' => $rMessage['rule'], 'title' => $rMessage['title'], 'text' => $rMessage['text'], 'items' => $rMessage['items'] ?? [], 'panel' => (string) (SettingsManager::get('server_name') ?: 'XC_DM'), 'time' => $rNow];
 		$rResults = [];
 		foreach ($rChannels as $rChannel) {
 			$rResults[$rChannel['name']] = AlertChannels::send($rChannel, $rMessage['title'], $rMessage['text'], $rPayload) ?? 'ok';
@@ -345,7 +345,7 @@ final class Alerts {
 		if ($rChannel === null) {
 			return 'no such channel';
 		}
-		$rPanel = (string) (SettingsManager::get('server_name') ?: 'XC_VM');
+		$rPanel = (string) (SettingsManager::get('server_name') ?: 'XC_DM');
 		$rMessage = ['rule' => 'test', 'kind' => 'test', 'title' => '[' . $rPanel . '] Test alert', 'text' => 'This channel works: the panel\'s alerts will arrive here.', 'items' => []];
 		$rResults = self::deliver([$rChannel], $rMessage, time());
 		self::log('test', 'test', $rMessage['title'], $rMessage['text'], $rResults, time());

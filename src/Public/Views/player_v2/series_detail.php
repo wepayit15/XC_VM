@@ -2,7 +2,7 @@
 
 use XcVm\Core\Config\SettingsManager;
 
-$serverName = SettingsManager::get('server_name') ?: 'XC_VM';
+$serverName = SettingsManager::get('server_name') ?: 'XC_DM';
 $code = $_SERVER['XC_CODE'] ?? '';
 $baseUrl = $code ? '/' . $code . '/' : '/';
 $assetsPath = $baseUrl . 'assets/';

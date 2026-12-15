@@ -2,7 +2,7 @@
 
 use XcVm\Core\Config\SettingsManager;
 
-$serverName = SettingsManager::get('server_name') ?: 'XC_VM';
+$serverName = SettingsManager::get('server_name') ?: 'XC_DM';
 $currentPage = defined('PAGE_NAME') ? PAGE_NAME : ($_PAGE ?? 'index');
 $pageTitle = htmlspecialchars((string) ($GLOBALS['_TITLE'] ?? 'Dashboard')) . ' - ' . htmlspecialchars($serverName);
 

@@ -79,7 +79,7 @@ $heroPlayUrl = $primaryHero['type'] === 'series'
     </div>
 
     <p class="hero-plot-text mb-4" id="hero-plot">
-      <?= htmlspecialchars($primaryHero['plot'] ?? 'Watch now on XC_VM Web Player.') ?>
+      <?= htmlspecialchars($primaryHero['plot'] ?? 'Watch now on XC_DM Web Player.') ?>
     </p>
 
     <div class="d-flex align-items-center gap-3 flex-wrap">

@@ -11,7 +11,7 @@
 use XcVm\Core\Config\SettingsManager;
 
 $serverName = class_exists(SettingsManager::class)
-    ? (SettingsManager::get('server_name') ?: 'XC_VM')
+    ? (SettingsManager::get('server_name') ?: 'XC_DM')
     : 'XC_VM';
 $serverLogo = '/assets/admin/img/logo-topbar.png';
 $initialCode = trim((string)($_GET['code'] ?? ''));

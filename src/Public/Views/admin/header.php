@@ -76,7 +76,7 @@ $xmIsRtl       = \XcVm\Core\Localization\Translator::isRtl($xmCurrentLang);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="robots" content="noindex,nofollow">
-    <title><?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_VM'); ?><?= isset($_TITLE) ? ' | ' . htmlspecialchars($_TITLE) : ''; ?></title>
+    <title><?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_DM'); ?><?= isset($_TITLE) ? ' | ' . htmlspecialchars($_TITLE) : ''; ?></title>
     <link rel="icon" type="image/x-icon" href="assets/img/favicon/favicon.ico">
 
     <!-- Fonts -->
@@ -113,9 +113,9 @@ $xmIsRtl       = \XcVm\Core\Localization\Translator::isRtl($xmCurrentLang);
             <div class="container-xxl">
                 <span class="app-brand-link d-flex align-items-center">
                     <span class="app-brand-logo demo">
-                        <img src="assets/img/logo-topbar.png" alt="<?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_VM'); ?>" height="24">
+                        <img src="assets/img/logo-topbar.png" alt="<?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_DM'); ?>" height="24">
                     </span>
-                    <span class="app-brand-text fw-bold ms-3"><?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_VM'); ?></span>
+                    <span class="app-brand-text fw-bold ms-3"><?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_DM'); ?></span>
                 </span>
             </div>
         </nav>

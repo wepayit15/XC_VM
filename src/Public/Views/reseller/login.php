@@ -4,7 +4,7 @@ use XcVm\Core\Localization\Translator;
 use XcVm\Core\Reference\UiReference;
 
 // Both sign-in designs use the reseller controller's authentication handling.
-$rBrand = ($rSettings['server_name'] ?? '') ?: 'XC_VM';
+$rBrand = ($rSettings['server_name'] ?? '') ?: 'XC_DM';
 $rStatusMessages = [
     STATUS_FAILURE         => 'login_message_1',
     STATUS_INVALID_CODE    => 'login_message_2',
@@ -137,7 +137,7 @@ $rClassicLogin = UiReference::loginDesign($rSettings['login_design'] ?? null) ==
                 <span class="panel-divider" aria-hidden="true"></span>
 
                 <div class="panel-foot">
-                    &copy; <?= $rYears ?> <?= \XcVm\Core\Util\AdminHelpers::getAttribution() ?>
+                    &copy; <?= $rYears ?> XC_DM &middot; based on XC_VM by <?= \XcVm\Core\Util\AdminHelpers::getAttribution() ?>
                 </div>
             </section>
 
