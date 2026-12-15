@@ -119,6 +119,35 @@ def build_lb_package():
     return True
 
 
+def install_bundled_modules():
+    """Install the modules shipped in bin/install/modules/ the way the panel's
+    Modules page does (an upload_install job run by console.php module:job).
+    A failure is reported and leaves the panel itself untouched."""
+    mdir = f"{INSTALL_HOME}/bin/install/modules"
+    cache = f"{INSTALL_HOME}/tmp/cache"
+    if not os.path.isdir(mdir):
+        return
+    time.sleep(5)
+    for name in sorted(os.listdir(mdir)):
+        if not name.endswith(".tar.gz"):
+            continue
+        printc(f"Installing module {name}", col.OKBLUE)
+        try:
+            os.makedirs(cache, exist_ok=True)
+            target = f"{cache}/module_upload_{os.urandom(8).hex()}"
+            shutil.copyfile(f"{mdir}/{name}", target)
+            job = '{"id":"%s","action":"upload_install","target":"%s","status":"queued","message":"","pid":0,"started":%d,"finished":0}' % (os.urandom(8).hex(), target, int(time.time()))
+            with open(f"{cache}/module_job.json", "w") as f:
+                f.write(job)
+            run_command(f"chown xc_vm:xc_vm {target} {cache}/module_job.json")
+            out = subprocess.run(["runuser", "-u", "xc_vm", "--", f"{INSTALL_HOME}/bin/php/bin/php", f"{INSTALL_HOME}/console.php", "module:job"],
+                                 capture_output=True, text=True, timeout=300)
+            msg = ((out.stdout or "") + (out.stderr or "")).strip().splitlines()[-1:] or ["no output"]
+            printc(f"  {msg[0]}", col.OKGREEN if out.returncode == 0 else col.WARNING)
+        except Exception as e:
+            printc(f"  module {name} not installed: {e}", col.WARNING)
+
+
 def parse_args():
     p = argparse.ArgumentParser(description="XC_VM 2.7.4 self-hosted installer (Ubuntu 24.04)")
     p.add_argument("--yes", action="store_true", help="non-interactive, accept defaults")
@@ -370,6 +399,8 @@ if __name__ == "__main__":
 
     # ---- Permissions, credentials, start --------------------------------------
     printc("Finalizing installation", col.OKBLUE)
+    # Module uploads keep a copy here; 2.7.4 never creates it and /home/xc_vm is root's.
+    os.makedirs(f"{INSTALL_HOME}/modules_archives", exist_ok=True)
     run_command(f"chown -R xc_vm:xc_vm {INSTALL_HOME}")
     run_command(f"chmod +x {INSTALL_HOME}/service {INSTALL_HOME}/console.php {INSTALL_HOME}/bin/daemons.sh")
     for b in ("bin/nginx/sbin/nginx", "bin/nginx_rtmp/sbin/nginx_rtmp"):
@@ -394,6 +425,8 @@ if __name__ == "__main__":
     time.sleep(3)
     if has_systemd():
         run_command("systemctl restart xc_vm")
+
+    install_bundled_modules()
 
     printc("=" * 60, col.OKGREEN)
     printc("INSTALLATION COMPLETED", col.OKGREEN, 1)

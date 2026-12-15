@@ -95,6 +95,7 @@ for f in GeoLite2-City.mmdb GeoLite2-Country.mmdb GeoIP2-ISP.mmdb; do cp "$OLD/m
 (cd "$S" && echo bin/xc_fanout/xc_fanout && echo bin/xc_fanout/OPEN && find bin/ffmpeg_bin -type f; for f in GeoLite2-City.mmdb GeoLite2-Country.mmdb GeoIP2-ISP.mmdb; do echo "bin/maxmind/$f"; done) >> "$B/lb_manifest.txt"
 cp "$B/binaries_ubuntu_24.tar.gz" "$B/runtime_packages.txt" "$S/bin/install/"
 cp "$B/lb_manifest.txt" "$S/bin/install/lb/manifest.txt"
+mkdir -p "$S/bin/install/modules" && cp "$B/modules/"*.tar.gz "$S/bin/install/modules/"   # bundled modules (AGPL), installed by the installer
 cp lb_configs/nginx.conf lb_configs/live.conf "$S/bin/install/lb/" 2>/dev/null || cp lb_configs/nginx.conf "$S/bin/install/lb/"
 # Download helpers the offline build never runs
 rm -f "$S/bin/install/install_xcvm_core.sh" "$S/bin/install/update_binaries.sh"
