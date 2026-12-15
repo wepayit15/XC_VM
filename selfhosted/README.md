@@ -1,4 +1,4 @@
-# XC_DM — self-hosted panel based on XC_VM 2.7.4 — v013
+# XC_DM — self-hosted panel based on XC_VM 2.7.4 — v014
 
 A one-file installer for XC_VM 2.7.4 (Vateron Media, AGPL-3.0) on **Ubuntu 24.04**.
 Nothing is downloaded except Ubuntu packages from Ubuntu's own repositories.
@@ -8,9 +8,9 @@ Files:
 
 | File | What it is |
 |---|---|
-| `xc_vm-selfhosted-v013.run` | The installer (one file, about 221 MB) |
-| `xc_vm-selfhosted-v013.run.sha256` | Its checksum |
-| `xc_vm-selfhosted-v013.zip` | This kit: patches, build scripts, tests (not needed on the server) |
+| `xc_vm-selfhosted-v014.run` | The installer (one file, about 221 MB) |
+| `xc_vm-selfhosted-v014.run.sha256` | Its checksum |
+| `xc_vm-selfhosted-v014.zip` | This kit: patches, build scripts, tests (not needed on the server) |
 
 ## Install the main server
 
@@ -18,8 +18,8 @@ Upload the `.run` and `.sha256` files to a fresh Ubuntu 24.04 VPS. Any folder wo
 
 ```bash
 cd /root                                   # wherever you uploaded the files
-sha256sum -c xc_vm-selfhosted-v013.run.sha256
-sudo bash xc_vm-selfhosted-v013.run --yes --http-port 80 --https-port 443 --sysctl yes
+sha256sum -c xc_vm-selfhosted-v014.run.sha256
+sudo bash xc_vm-selfhosted-v014.run --yes --http-port 80 --https-port 443 --sysctl yes
 ```
 
 When it finishes, it prints the admin URL (`http://<ip>/<access code>`).
@@ -92,7 +92,7 @@ This is the 2.1.1 (legacy) load-balancer model. Proxy nodes (type 1) are not sup
     - footers and login pages read "XC_DM · based on XC_VM by Vateron Media · AGPL-3.0";
     - Settings → Info no longer lists Licence / HWID / Activation key.
     The Vateron attribution and its guard are unchanged (AGPL-3.0 §7(b)). Paths, the `xc_vm` user, the PHP namespace, config keys and the database are unchanged. On an existing panel the name in the header comes from Settings → General → Server Name. Patches: `build/patch_brand.py`, `build/make_logo.py`.
-  - **v010:** the Watch Folder module (Vateron-Media/Module_Watchfolder 1.2.0, commit 04f8225, AGPL-3.0) is bundled in `bin/install/modules/` and installed by the installer through the panel's own module job, so nothing is downloaded. The installer also creates `/home/xc_vm/modules_archives` (owner xc_vm). 2.7.4 never creates it, and `/home/xc_vm` is root's, so every module upload failed at its last step with "Unable to create modules archive directory".
+  - **v010:** the Watch Folder module (Vateron-Media/Module_Watchfolder, AGPL-3.0; 1.2.0 in v010–v013, 1.1.5 from v014) is bundled in `bin/install/modules/` and installed by the installer through the panel's own module job, so nothing is downloaded. The installer also creates `/home/xc_vm/modules_archives` (owner xc_vm). 2.7.4 never creates it, and `/home/xc_vm` is root's, so every module upload failed at its last step with "Unable to create modules archive directory".
     Watch Folder needs a TMDb API key in Settings before it scans; each folder can still switch TMDb matching off. Files are imported once they have not changed for 30 s.
   - **v011:** Blocked ASN's was empty. Stock 2.7.4 downloads `blocked_asns.json.gz`, an open-data ASN catalog (RIR delegations, RIPE asnames, PeeringDB, GeoLite2-ASN) built by Vateron-Media/XC_VM_GeoLite, and loads it into `blocked_asns`. The offline build skipped both steps. The catalog (release 13.12.26, 83,980 ASNs, md5 4b1d4ed06dea01a92a11cb1596e72987) is now bundled in `bin/maxmind/`. Offline, `AsnCatalogSync::run()` loads it with the stock `sync()`, which keeps every "blocked" tick. The installer runs it once, and the GeoIP cron reloads it every Tuesday. Patch: `build/patch_asn_offline.py`.
   - **v012:** per-line **Allowed Countries**, with several countries per line, in the line, MAG and Enigma2 forms (Advanced tab, under Forced Country). A line with a list plays only from those countries and skips the global Settings → Streaming → Allowed Countries, the way Forced Country does. Forced Country still works; if both are set, both must pass.
@@ -100,6 +100,8 @@ This is the 2.1.1 (legacy) load-balancer model. Proxy nodes (type 1) are not sup
     New column `lines.allowed_countries` (JSON list): it is in `database.sql` for new installs, and migration 106 adds it on existing installs. Mass edit does not set it.
     Tested with forwarded IPs from IT, MT, US and DE: no list, a line list, a line list against a global list, the global list alone, and Forced Country with a line list. Also tested by saving the line and MAG forms in a browser. Patch: `build/patch_line_countries.py`.
   - **v013:** the expiry reminder message (Settings → General → Expiry Reminders) supports `{days}` (days left, rounded up), as well as the stock `{date}` and `{line}`. Example: "Please note that your subscription will expire in {days} days." It was tested with a MAG device 3 days before expiry. Patch: `build/patch_reminder_days.py`.
+  - **v014:** Watch Folder is the tagged release **1.1.5** instead of the untagged 1.2.0. Core 2.7.4 reports every import's result to the `watch_logs` table, which 1.1.5 owns and 1.2.0 dropped; 1.2.0 expects a VOD Import Logs page that only a newer core has. With 1.2.0, imports that stopped (no category, duplicate, no match) left no trace. With 1.1.5 they show under Logs → System → Watch Folder Logs. Switching from 1.2.0 keeps `watch_folders`, which is identical in both. Tested: switching on a 1.2.0 panel, then a logged ADDED and a logged NO CATEGORY import.
+    Hotfixes are now built by `build/make_hotfix.sh`, which writes a `-main` and an `-lb` archive. The `-lb` one holds only files in the load-balancer package list that the build regenerates. In v012 a single hotfix put main-only files (such as `CacheEngineCronJob.php`) on an LB. The LB then started the cache engine every 5 minutes, and it failed at once with `Class XcVm\Domain\User\UserRepository not found`, which the LB build does not ship. It failed before writing anything.
 
 Still online by your choice (only when you use them): reCAPTCHA, TMDB, YouTube embeds, Dropbox/S3 backups, Telegram, a MaxMind key, and the "test proxy" tool (api.ipify.org, runs only on click).
 
@@ -130,7 +132,7 @@ git am --keep-cr /path/to/kit/patches/*.patch
 # PHP 8.3 into /home/xc_vm/bin/php, nginx into ./out:
 bash build/build_php83.sh && bash build/build_nginx.sh
 # Edit the paths at the top of build/package_v002.sh, then:
-bash build/package_v002.sh v013
+bash build/package_v002.sh v014
 ```
 
 ## Licence
