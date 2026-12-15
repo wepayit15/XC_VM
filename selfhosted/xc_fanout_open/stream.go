@@ -1,0 +1,438 @@
+package main
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+// chunk is a run of TS packets in the live ring. A chunk that starts at a
+// video keyframe is a join point for a new viewer.
+type chunk struct {
+	seq  int64
+	data []byte
+	key  bool
+	at   time.Time
+}
+
+// segment is one in-RAM HLS segment (PAT+PMT first, keyframe-aligned).
+type segment struct {
+	seq  int64
+	data []byte // as served (encrypted when the stream has a key)
+	dur  float64
+	disc bool
+}
+
+type viewer struct {
+	uuid     string
+	stream   *Stream
+	start    time.Time
+	bytes    int64
+	drop     chan struct{}
+	dropOnce sync.Once
+}
+
+func (v *viewer) kick() { v.dropOnce.Do(func() { close(v.drop) }) }
+
+// Stream is one channel: one feed in, many viewers out.
+type Stream struct {
+	id   int
+	d    *Daemon
+	mu   sync.Mutex
+	wake chan struct{} // closed and replaced on every append
+
+	// source
+	ingest   bool
+	src      *pullSource
+	sockPath string
+	ingConn  interface{ Close() error }
+	keyHex   string
+	ivHex    string
+	block    cipher.Block
+	iv       []byte
+
+	// demux state
+	ts       tsInfo
+	partial  []byte // bytes left over from an unaligned read
+	lastData time.Time
+	fedBytes int64
+
+	// live ring
+	chunks  []*chunk
+	nextSeq int64
+	cur     *chunk
+
+	// HLS
+	segs      []*segment
+	segSeq    int64
+	segBuf    []byte
+	segStart  time.Time
+	segPTS    int64
+	segHasPTS bool
+	segDisc   bool
+	discNext  bool
+	segFast   bool
+	fastNext  bool      // next segment is the first after a (re)start: cut short
+	regAt     time.Time // when the stream was last registered
+
+	// viewers and activity
+	viewers    map[string]*viewer
+	lastActive time.Time
+	running    bool
+	stop       chan struct{}
+}
+
+func newStream(d *Daemon, id int) *Stream {
+	return &Stream{id: id, d: d, wake: make(chan struct{}), viewers: map[string]*viewer{}, ts: tsInfo{pmtPID: -1, videoPID: -1}, lastActive: time.Now()}
+}
+
+func (s *Stream) setKey(keyHex, ivHex string) error {
+	// HLS segments already cut were made with the old key (or none): a player
+	// told the new key could not read them, so they go.
+	if keyHex != s.keyHex || ivHex != s.ivHex {
+		s.segs, s.segBuf, s.discNext = nil, s.segBuf[:0], true
+	}
+	if keyHex == "" || ivHex == "" {
+		s.keyHex, s.ivHex, s.block, s.iv = "", "", nil, nil
+		return nil
+	}
+	k, err := hex.DecodeString(keyHex)
+	if err != nil || len(k) != 16 {
+		return fmt.Errorf("bad key")
+	}
+	iv, err := hex.DecodeString(ivHex)
+	if err != nil || len(iv) != 16 {
+		return fmt.Errorf("bad iv")
+	}
+	b, err := aes.NewCipher(k)
+	if err != nil {
+		return err
+	}
+	s.keyHex, s.ivHex, s.block, s.iv = keyHex, ivHex, b, iv
+	return nil
+}
+
+// discontinuity marks a new feed (reconnect, source switch).
+func (s *Stream) discontinuity() {
+	s.mu.Lock()
+	s.partial = nil
+	s.discNext = true
+	s.fastNext = true
+	s.mu.Unlock()
+}
+
+// feed takes bytes from the source, keeps 188-byte alignment and processes packets.
+func (s *Stream) feed(b []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data := b
+	if len(s.partial) > 0 {
+		data = append(s.partial, b...)
+		s.partial = nil
+	}
+	// resync on the 0x47 sync byte
+	i := 0
+	for i < len(data) {
+		if data[i] != 0x47 {
+			i++
+			continue
+		}
+		if i+tsPacket > len(data) {
+			break
+		}
+		if i+tsPacket < len(data) && data[i+tsPacket] != 0x47 {
+			i++
+			continue
+		}
+		s.packet(data[i : i+tsPacket])
+		i += tsPacket
+	}
+	if i < len(data) {
+		s.partial = append([]byte(nil), data[i:]...)
+	}
+	s.lastData = time.Now()
+	s.fedBytes += int64(len(b))
+	close(s.wake)
+	s.wake = make(chan struct{})
+}
+
+// packet handles one aligned TS packet (s.mu held).
+func (s *Stream) packet(p []byte) {
+	cfg := s.d.cfg()
+	pp := pid(p)
+	if pp == 0 && pusi(p) {
+		if m := parsePAT(p); m >= 0 {
+			s.ts.pmtPID = m
+			s.ts.pat = append(s.ts.pat[:0], p...)
+		}
+	} else if pp == s.ts.pmtPID && pusi(p) {
+		if v, st := parsePMT(p); v >= 0 {
+			s.ts.videoPID, s.ts.vType = v, st
+		}
+		s.ts.pmt = append(s.ts.pmt[:0], p...)
+	}
+
+	key := false
+	var pts int64
+	hasPTS := false
+	if s.ts.videoPID >= 0 && pp == s.ts.videoPID && pusi(p) {
+		pts, hasPTS = pesPTS(p)
+		key = randomAccess(p) || nalKeyframe(p, s.ts.vType)
+	}
+	now := time.Now()
+	audioOnly := s.ts.videoPID < 0 && s.ts.pmtPID >= 0 && pusi(p) && pp != 0 && pp != s.ts.pmtPID
+
+	// ── live ring ──
+	if s.cur == nil || key || len(s.cur.data)+tsPacket > cfg.ChunkBytes || (audioOnly && now.Sub(s.cur.at) > time.Second) {
+		s.cur = &chunk{seq: s.nextSeq, key: key || audioOnly, at: now, data: make([]byte, 0, cfg.ChunkBytes)}
+		s.nextSeq++
+		s.chunks = append(s.chunks, s.cur)
+		s.trimRing(now, cfg)
+	}
+	s.cur.data = append(s.cur.data, p...)
+
+	// ── HLS segmenter ──
+	cut := false
+	if key || audioOnly {
+		if len(s.segBuf) == 0 {
+			cut = false
+		} else {
+			// The first segment after a (re)start is short, as ffmpeg's own HLS
+			// fast start, so a player (and the panel's off-air check) gets one soon.
+			target := float64(cfg.HlsTargetSec)
+			if s.segFast && target > 2 {
+				target = 2
+			}
+			if s.segHasPTS && hasPTS {
+				cut = ptsDiff(s.segPTS, pts) >= target
+			} else {
+				cut = now.Sub(s.segStart).Seconds() >= target
+			}
+		}
+	}
+	if cut {
+		dur := now.Sub(s.segStart).Seconds()
+		if s.segHasPTS && hasPTS {
+			if d := ptsDiff(s.segPTS, pts); d > 0 {
+				dur = d
+			}
+		}
+		s.closeSegment(dur, cfg)
+	}
+	if len(s.segBuf) == 0 {
+		if !(key || audioOnly) {
+			return // a segment starts at a keyframe
+		}
+		s.segStart, s.segPTS, s.segHasPTS = now, pts, hasPTS
+		s.segDisc, s.discNext = s.discNext, false
+		s.segFast, s.fastNext = s.fastNext, false
+		if len(s.ts.pat) == tsPacket && pp != 0 {
+			s.segBuf = append(s.segBuf, s.ts.pat...)
+		}
+		if len(s.ts.pmt) == tsPacket && pp != s.ts.pmtPID {
+			s.segBuf = append(s.segBuf, s.ts.pmt...)
+		}
+	}
+	s.segBuf = append(s.segBuf, p...)
+}
+
+func (s *Stream) closeSegment(dur float64, cfg Config) {
+	data := s.segBuf
+	if s.block != nil {
+		data = encryptCBC(s.block, s.iv, data)
+	} else {
+		data = append([]byte(nil), data...)
+	}
+	s.segs = append(s.segs, &segment{seq: s.segSeq, data: data, dur: dur, disc: s.segDisc})
+	s.segSeq++
+	s.segBuf = s.segBuf[:0]
+	// keep the window plus a few behind it for players still fetching them
+	if keep := cfg.HlsWindow + 4; len(s.segs) > keep {
+		s.segs = append([]*segment(nil), s.segs[len(s.segs)-keep:]...)
+	}
+}
+
+// trimRing drops whole GOPs older than the prebuffer ceiling (s.mu held).
+func (s *Stream) trimRing(now time.Time, cfg Config) {
+	limit := time.Duration(cfg.PrebufferMaxSec) * time.Second
+	for {
+		// index of the second join point
+		next := -1
+		for i := 1; i < len(s.chunks); i++ {
+			if s.chunks[i].key {
+				next = i
+				break
+			}
+		}
+		if next < 0 {
+			// no second keyframe: bound memory by size (a feed without keyframes)
+			if len(s.chunks) > 4096 {
+				s.chunks = append([]*chunk(nil), s.chunks[len(s.chunks)-2048:]...)
+			}
+			return
+		}
+		if now.Sub(s.chunks[next].at) <= limit && s.ringBytes() <= cfg.MaxGopBytes*8 {
+			return
+		}
+		s.chunks = append([]*chunk(nil), s.chunks[next:]...)
+	}
+}
+
+func (s *Stream) ringBytes() int {
+	n := 0
+	for _, c := range s.chunks {
+		n += len(c.data)
+	}
+	return n
+}
+
+func encryptCBC(b cipher.Block, iv, plain []byte) []byte {
+	pad := aes.BlockSize - len(plain)%aes.BlockSize
+	out := make([]byte, len(plain)+pad)
+	copy(out, plain)
+	for i := len(plain); i < len(out); i++ {
+		out[i] = byte(pad)
+	}
+	cipher.NewCBCEncrypter(b, iv).CryptBlocks(out, out)
+	return out
+}
+
+// hasData: bytes arrived recently enough to call the stream live.
+func (s *Stream) hasData() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hasDataLocked()
+}
+
+func (s *Stream) hasDataLocked() bool {
+	if s.lastData.IsZero() {
+		// (Re)registered moments ago and its producer still opening the
+		// source: report it live, and a viewer waits for the first keyframe
+		// (serveLive), as the legacy path waits for the first segment.
+		return s.ingest && !s.regAt.IsZero() && time.Since(s.regAt) < startingWindow
+	}
+	lim := time.Duration(maxInt(10, 3*s.d.cfg().HlsTargetSec)) * time.Second
+	return time.Since(s.lastData) < lim && len(s.chunks) > 0
+}
+
+// joinPoint picks where a new viewer starts: the newest keyframe, or the oldest
+// one within prebuffer seconds. Returns the chunk sequence (s.mu held).
+func (s *Stream) joinPoint(prebuffer int) (int64, bool) {
+	var newest int64 = -1
+	for i := len(s.chunks) - 1; i >= 0; i-- {
+		if s.chunks[i].key {
+			newest = s.chunks[i].seq
+			break
+		}
+	}
+	if newest < 0 {
+		return 0, false
+	}
+	if prebuffer <= 0 {
+		return newest, true
+	}
+	cutoff := time.Now().Add(-time.Duration(prebuffer) * time.Second)
+	for _, c := range s.chunks {
+		if c.key && !c.at.Before(cutoff) {
+			return c.seq, true
+		}
+	}
+	return newest, true
+}
+
+// chunksFrom returns the chunks from seq on, the oldest retained seq and the wake channel.
+func (s *Stream) chunksFrom(seq int64) ([]*chunk, int64, chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := int64(-1)
+	if len(s.chunks) > 0 {
+		first = s.chunks[0].seq
+	}
+	var out []*chunk
+	for _, c := range s.chunks {
+		if c.seq >= seq && c != s.cur {
+			out = append(out, c)
+		}
+	}
+	return out, first, s.wake
+}
+
+func (s *Stream) playlist() (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastActive = time.Now()
+	n := len(s.segs)
+	if n == 0 || !s.hasDataLocked() {
+		return "", false
+	}
+	w := s.d.cfg().HlsWindow
+	from := n - w
+	if from < 0 {
+		from = 0
+	}
+	list := s.segs[from:]
+	target := 1
+	for _, g := range list {
+		if t := int(g.dur + 0.999); t > target {
+			target = t
+		}
+	}
+	var b strings.Builder
+	b.WriteString("#EXTM3U\n#EXT-X-VERSION:3\n")
+	fmt.Fprintf(&b, "#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:%d\n", target, list[0].seq)
+	for _, g := range list {
+		if g.disc {
+			b.WriteString("#EXT-X-DISCONTINUITY\n")
+		}
+		fmt.Fprintf(&b, "#EXTINF:%.3f,\n%d.ts\n", g.dur, g.seq)
+	}
+	return b.String(), true
+}
+
+func (s *Stream) segment(seq int64) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastActive = time.Now()
+	for _, g := range s.segs {
+		if g.seq == seq {
+			return g.data
+		}
+	}
+	return nil
+}
+
+func (s *Stream) addViewer(v *viewer) {
+	s.mu.Lock()
+	s.viewers[v.uuid] = v
+	s.lastActive = time.Now()
+	s.mu.Unlock()
+}
+
+func (s *Stream) removeViewer(v *viewer) {
+	s.mu.Lock()
+	if s.viewers[v.uuid] == v {
+		delete(s.viewers, v.uuid)
+	}
+	s.lastActive = time.Now()
+	s.mu.Unlock()
+}
+
+func (s *Stream) viewerCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.viewers)
+}
+
+// startingWindow: how long a just-registered producer may take to send its first bytes.
+const startingWindow = 20 * time.Second
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

@@ -1,0 +1,684 @@
+// xc_fanout (open) — a live-delivery daemon for the XC_VM self-hosted build.
+//
+// Written from the interface XC_VM 2.7.4's PHP uses (Streaming/Fanout/
+// FanoutClient.php, the nginx X-Accel locations, bin/xc_fanout/run.sh); it is
+// not Vateron's binary. One feed per stream in (pulled from the source or
+// pushed by the stream's ffmpeg), many viewers out: a shared live MPEG-TS tail
+// with a clean keyframe join, and in-RAM HLS (optionally AES-128).
+//
+// License: AGPL-3.0, like XC_VM.
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+const version = "open-1.0.2"
+
+// Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
+type Config struct {
+	PrebufferMaxSec     int     `json:"prebuffer_max_sec"`
+	HlsTargetSec        int     `json:"hls_target_sec"`
+	HlsWindow           int     `json:"hls_window"`
+	GraceSec            int     `json:"grace_sec"`
+	WriteTimeoutSec     int     `json:"write_timeout_sec"`
+	ChunkBytes          int     `json:"chunk_bytes"`
+	MaxGopBytes         int     `json:"max_gop_bytes"`
+	SourceInsecure      bool    `json:"source_insecure"`
+	DefaultPrebufferSec int     `json:"default_prebuffer_sec"`
+	DebugCats           string  `json:"debug_cats"`
+	IdleBufferRatio     float64 `json:"idle_buffer_ratio"`
+}
+
+func defaults() Config {
+	return Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, GraceSec: 10, WriteTimeoutSec: 15, ChunkBytes: 12032, MaxGopBytes: 10528000, SourceInsecure: true}
+}
+
+func clamp(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func (c Config) sane() Config {
+	d := defaults()
+	if c.HlsTargetSec <= 0 {
+		c.HlsTargetSec = d.HlsTargetSec
+	}
+	if c.HlsWindow <= 0 {
+		c.HlsWindow = d.HlsWindow
+	}
+	if c.PrebufferMaxSec <= 0 {
+		c.PrebufferMaxSec = maxInt(2*c.HlsTargetSec, c.HlsWindow*c.HlsTargetSec)
+	}
+	if c.GraceSec <= 0 {
+		c.GraceSec = d.GraceSec
+	}
+	if c.WriteTimeoutSec <= 0 {
+		c.WriteTimeoutSec = d.WriteTimeoutSec
+	}
+	if c.MaxGopBytes <= 0 {
+		c.MaxGopBytes = d.MaxGopBytes
+	}
+	c.HlsTargetSec = clamp(c.HlsTargetSec, 1, 30)
+	c.HlsWindow = clamp(c.HlsWindow, 1, 20)
+	c.PrebufferMaxSec = clamp(maxInt(c.PrebufferMaxSec, c.HlsWindow*c.HlsTargetSec+c.HlsTargetSec), 2, 180)
+	c.ChunkBytes = clamp(c.ChunkBytes/tsPacket*tsPacket, tsPacket*8, 4194304)
+	return c
+}
+
+var debugCats atomic.Value
+
+func debugOn(cat string) bool {
+	v, _ := debugCats.Load().(string)
+	if v == "" {
+		return cat == "stream" || cat == "ingest" || cat == "boot"
+	}
+	return v == "all" || strings.Contains(","+v+",", ","+cat+",")
+}
+
+type Daemon struct {
+	mu       sync.Mutex
+	streams  map[int]*Stream
+	ingests  map[int]*ingestListener
+	conf     atomic.Value
+	confPath string
+	confMod  time.Time
+	ffmpeg   string
+	sockDir  string
+}
+
+func (d *Daemon) cfg() Config { return d.conf.Load().(Config) }
+
+func (d *Daemon) loadConfig() {
+	st, err := os.Stat(d.confPath)
+	if err != nil || st.ModTime().Equal(d.confMod) {
+		if d.conf.Load() == nil {
+			d.conf.Store(defaults().sane())
+		}
+		return
+	}
+	c := defaults()
+	if b, err := os.ReadFile(d.confPath); err == nil {
+		_ = json.Unmarshal(b, &c)
+	}
+	d.confMod = st.ModTime()
+	d.conf.Store(c.sane())
+	debugCats.Store(c.DebugCats)
+	logf("boot", "config: %+v", c.sane())
+}
+
+func (d *Daemon) get(id int, create bool) *Stream {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	s := d.streams[id]
+	if s == nil && create {
+		s = newStream(d, id)
+		d.streams[id] = s
+	}
+	return s
+}
+
+func (d *Daemon) setIngest(id int, il *ingestListener) {
+	d.mu.Lock()
+	if old := d.ingests[id]; old != nil && old != il {
+		old.close()
+	}
+	d.ingests[id] = il
+	d.mu.Unlock()
+}
+
+func (d *Daemon) remove(id int) bool {
+	d.mu.Lock()
+	s := d.streams[id]
+	delete(d.streams, id)
+	il := d.ingests[id]
+	delete(d.ingests, id)
+	d.mu.Unlock()
+	if il != nil {
+		il.close()
+	}
+	if s == nil {
+		return false
+	}
+	s.stopPuller()
+	s.mu.Lock()
+	vs := make([]*viewer, 0, len(s.viewers))
+	for _, v := range s.viewers {
+		vs = append(vs, v)
+	}
+	if s.ingConn != nil {
+		s.ingConn.Close()
+	}
+	s.mu.Unlock()
+	for _, v := range vs {
+		v.kick()
+	}
+	logf("stream", "stream %d: removed", id)
+	return true
+}
+
+func (d *Daemon) all() []*Stream {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := make([]*Stream, 0, len(d.streams))
+	for _, s := range d.streams {
+		out = append(out, s)
+	}
+	return out
+}
+
+// reaper stops idle pullers and frees their buffers.
+func (d *Daemon) reaper() {
+	for range time.Tick(time.Second) {
+		d.loadConfig()
+		grace := time.Duration(d.cfg().GraceSec) * time.Second
+		for _, s := range d.all() {
+			s.mu.Lock()
+			idle := !s.ingest && s.running && len(s.viewers) == 0 && time.Since(s.lastActive) > grace
+			s.mu.Unlock()
+			if idle {
+				logf("reaper", "stream %d: idle, stopping puller", s.id)
+				s.stopPuller()
+				s.mu.Lock()
+				s.chunks, s.cur, s.segs, s.segBuf, s.lastData = nil, nil, nil, nil, time.Time{}
+				s.mu.Unlock()
+			}
+		}
+	}
+}
+
+func itoa(i int) string { return strconv.Itoa(i) }
+
+func idFrom(p, prefix string) (int, string, bool) {
+	rest := strings.TrimPrefix(p, prefix)
+	part := rest
+	tail := ""
+	if i := strings.IndexByte(rest, '/'); i >= 0 {
+		part, tail = rest[:i], rest[i+1:]
+	}
+	id, err := strconv.Atoi(part)
+	return id, tail, err == nil && id > 0
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	b, _ := json.Marshal(v)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	w.Write(b)
+}
+
+// ── client surface (nginx → daemon) ─────────────────────────────────────
+
+func (d *Daemon) client(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/live/"):
+		d.serveLive(w, r)
+	case strings.HasPrefix(r.URL.Path, "/hls/"):
+		d.serveHLS(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (d *Daemon) serveLive(w http.ResponseWriter, r *http.Request) {
+	id, _, ok := idFrom(r.URL.Path, "/live/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s := d.get(id, false)
+	if s == nil {
+		http.NotFound(w, r)
+		return
+	}
+	uuid := r.URL.Query().Get("c")
+	if uuid == "" {
+		uuid = fmt.Sprintf("anon-%d", time.Now().UnixNano())
+	}
+	pre := d.cfg().DefaultPrebufferSec
+	if v, err := strconv.Atoi(r.URL.Query().Get("prebuffer")); err == nil && v > 0 {
+		pre = v
+	}
+	if pre > d.cfg().PrebufferMaxSec {
+		pre = d.cfg().PrebufferMaxSec
+	}
+	s.ensureRunning()
+
+	// wait for a join point (a cold pull stream needs its first keyframe)
+	deadline := time.Now().Add(startingWindow + 5*time.Second)
+	var start int64
+	for {
+		s.mu.Lock()
+		seq, found := s.joinPoint(pre)
+		wake := s.wake
+		pat, pmt := append([]byte(nil), s.ts.pat...), append([]byte(nil), s.ts.pmt...)
+		s.mu.Unlock()
+		if found {
+			start = seq
+			w.Header().Set("Content-Type", "video/mp2t")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(200)
+			if len(pat) == tsPacket {
+				w.Write(pat)
+			}
+			if len(pmt) == tsPacket {
+				w.Write(pmt)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			http.Error(w, "no data", http.StatusServiceUnavailable)
+			return
+		}
+		select {
+		case <-wake:
+		case <-time.After(time.Second):
+		case <-r.Context().Done():
+			return
+		}
+	}
+
+	v := &viewer{uuid: uuid, stream: s, start: time.Now(), drop: make(chan struct{})}
+	d.trackViewer(v)
+	s.addViewer(v)
+	defer func() {
+		s.removeViewer(v)
+		d.untrackViewer(v)
+	}()
+	rc := http.NewResponseController(w)
+	wt := time.Duration(d.cfg().WriteTimeoutSec) * time.Second
+	next := start
+	idle := time.Now()
+	for {
+		chunks, first, wake := s.chunksFrom(next)
+		if first >= 0 && next < first {
+			logf("viewer", "stream %d: viewer %s fell behind the ring, dropped", id, uuid)
+			return
+		}
+		for _, c := range chunks {
+			rc.SetWriteDeadline(time.Now().Add(wt))
+			if _, err := w.Write(c.data); err != nil {
+				return
+			}
+			atomic.AddInt64(&v.bytes, int64(len(c.data)))
+			next = c.seq + 1
+		}
+		if len(chunks) > 0 {
+			rc.Flush()
+			idle = time.Now()
+		} else if time.Since(idle) > 30*time.Second {
+			return // the feed is gone
+		}
+		select {
+		case <-wake:
+		case <-time.After(time.Second):
+		case <-v.drop:
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (d *Daemon) serveHLS(w http.ResponseWriter, r *http.Request) {
+	id, tail, ok := idFrom(r.URL.Path, "/hls/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s := d.get(id, false)
+	if s == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.ensureRunning()
+	if tail == "index.m3u8" {
+		var pl string
+		var have bool
+		// A cold stream: wait for its first segment, within the panel's 2 s timeout.
+		for i := 0; i < 18; i++ {
+			if pl, have = s.playlist(); have {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if !have {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write([]byte(pl))
+		return
+	}
+	seq, err := strconv.ParseInt(strings.TrimSuffix(tail, ".ts"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	data := s.segment(seq)
+	if data == nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "video/mp2t")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Write(data)
+}
+
+// ── viewer registry (for /connections, /rates, DELETE /connections) ──────
+
+var viewers sync.Map // uuid -> *viewer
+
+func (d *Daemon) trackViewer(v *viewer) {
+	if old, ok := viewers.Load(v.uuid); ok {
+		old.(*viewer).kick() // the same uuid reconnecting replaces its old connection
+	}
+	viewers.Store(v.uuid, v)
+}
+
+func (d *Daemon) untrackViewer(v *viewer) {
+	viewers.CompareAndDelete(v.uuid, v)
+}
+
+// ── control surface (PHP only) ──────────────────────────────────────────
+
+func (d *Daemon) control(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	switch {
+	case p == "/connections" && r.Method == "GET":
+		list := []string{}
+		viewers.Range(func(k, _ any) bool { list = append(list, k.(string)); return true })
+		sort.Strings(list)
+		writeJSON(w, 200, list)
+	case strings.HasPrefix(p, "/connections/") && r.Method == "DELETE":
+		uuid := strings.TrimPrefix(p, "/connections/")
+		if v, ok := viewers.Load(uuid); ok {
+			v.(*viewer).kick()
+			w.WriteHeader(204)
+			return
+		}
+		http.NotFound(w, r)
+	case p == "/rates" && r.Method == "GET":
+		out := map[string]int64{}
+		viewers.Range(func(k, val any) bool {
+			v := val.(*viewer)
+			sec := time.Since(v.start).Seconds()
+			if sec < 1 {
+				sec = 1
+			}
+			out[k.(string)] = int64(float64(atomic.LoadInt64(&v.bytes)) / 1024 / sec)
+			return true
+		})
+		writeJSON(w, 200, out)
+	case p == "/memory" && r.Method == "GET":
+		d.memory(w)
+	case p == "/streams" && r.Method == "DELETE":
+		n := 0
+		for _, s := range d.all() {
+			if d.remove(s.id) {
+				n++
+			}
+		}
+		writeJSON(w, 200, map[string]int{"unregistered": n})
+	case strings.HasPrefix(p, "/streams/"):
+		d.ctlStream(w, r)
+	case strings.HasPrefix(p, "/ingest/") && r.Method == "PUT":
+		d.ctlIngest(w, r)
+	case strings.HasPrefix(p, "/probe/") && r.Method == "POST":
+		d.ctlProbe(w, r)
+	case p == "/monitors/state" && r.Method == "GET":
+		// Encoder supervision is not part of this daemon: PHP keeps its own
+		// monitors, and no optional feature (files, remux) is offered.
+		writeJSON(w, 200, map[string]any{"accepting": false, "daemon_pid": os.Getpid(), "features": []string{}, "streams": map[string]any{}})
+	case strings.HasPrefix(p, "/monitor/") && r.Method == "GET":
+		http.NotFound(w, r)
+	case strings.HasPrefix(p, "/monitor/") && r.Method == "DELETE":
+		w.WriteHeader(204)
+	case strings.HasPrefix(p, "/monitor/"), strings.HasPrefix(p, "/signal/"):
+		http.Error(w, "not implemented", http.StatusNotImplemented)
+	case p == "/version":
+		writeJSON(w, 200, map[string]string{"version": version})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (d *Daemon) ctlStream(w http.ResponseWriter, r *http.Request) {
+	id, _, ok := idFrom(r.URL.Path, "/streams/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	switch r.Method {
+	case "PUT":
+		var src pullSource
+		if err := json.NewDecoder(r.Body).Decode(&src); err != nil || len(src.URLs) == 0 {
+			http.Error(w, "bad source", 400)
+			return
+		}
+		s := d.get(id, true)
+		s.mu.Lock()
+		changed := s.src == nil || strings.Join(s.src.URLs, "\n") != strings.Join(src.URLs, "\n") || s.src.UA != src.UA || s.src.Proxy != src.Proxy || s.src.Cookie != src.Cookie
+		wasIngest := s.ingest
+		s.mu.Unlock()
+		if wasIngest {
+			d.mu.Lock()
+			il := d.ingests[id]
+			delete(d.ingests, id)
+			d.mu.Unlock()
+			if il != nil {
+				il.close()
+			}
+		}
+		if changed || wasIngest {
+			s.stopPuller()
+			s.mu.Lock()
+			s.ingest, s.sockPath = false, ""
+			s.src = &src
+			s.mu.Unlock()
+		}
+		if err := s.setKeyLocked(src.Key, src.IV); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		w.WriteHeader(204)
+	case "DELETE":
+		d.remove(id)
+		w.WriteHeader(204)
+	case "GET":
+		s := d.get(id, false)
+		if s == nil {
+			http.NotFound(w, r)
+			return
+		}
+		s.mu.Lock()
+		since := int64(-1)
+		if !s.lastData.IsZero() {
+			since = time.Since(s.lastData).Milliseconds()
+		}
+		out := map[string]any{"id": id, "running": s.running || (s.ingest && s.hasDataLocked()), "has_data": s.hasDataLocked(), "since_data_ms": since, "viewers": len(s.viewers), "ingest": s.ingest, "segments": len(s.segs), "encrypted": s.block != nil}
+		s.mu.Unlock()
+		writeJSON(w, 200, out)
+	default:
+		w.WriteHeader(405)
+	}
+}
+
+func (s *Stream) setKeyLocked(k, iv string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.setKey(k, iv)
+}
+
+func (d *Daemon) ctlIngest(w http.ResponseWriter, r *http.Request) {
+	id, _, ok := idFrom(r.URL.Path, "/ingest/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var body struct {
+		Key string `json:"key"`
+		IV  string `json:"iv"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	s := d.get(id, true)
+	if err := s.setKeyLocked(body.Key, body.IV); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	path, err := s.startIngest(d.sockDir)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"socket": path})
+}
+
+func (d *Daemon) ctlProbe(w http.ResponseWriter, r *http.Request) {
+	id, _, ok := idFrom(r.URL.Path, "/probe/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s := d.get(id, false)
+	if s == nil {
+		http.NotFound(w, r)
+		return
+	}
+	wait, _ := strconv.Atoi(r.URL.Query().Get("wait"))
+	wait = clamp(wait, 100, 60000)
+	s.ensureRunning()
+	deadline := time.Now().Add(time.Duration(wait) * time.Millisecond)
+	for {
+		s.mu.Lock()
+		_, joinable := s.joinPoint(0)
+		has := s.hasDataLocked() && joinable
+		wake := s.wake
+		s.mu.Unlock()
+		if has || time.Now().After(deadline) {
+			writeJSON(w, 200, map[string]bool{"has_data": has})
+			return
+		}
+		select {
+		case <-wake:
+		case <-time.After(200 * time.Millisecond):
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (d *Daemon) memory(w http.ResponseWriter) {
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	type big struct {
+		ID    int `json:"id"`
+		Bytes int `json:"ring_bytes"`
+	}
+	var largest []big
+	total := 0
+	streams := d.all()
+	for _, s := range streams {
+		s.mu.Lock()
+		n := s.ringBytes()
+		for _, g := range s.segs {
+			n += len(g.data)
+		}
+		s.mu.Unlock()
+		total += n
+		largest = append(largest, big{s.id, n})
+	}
+	sort.Slice(largest, func(i, j int) bool { return largest[i].Bytes > largest[j].Bytes })
+	if len(largest) > 5 {
+		largest = largest[:5]
+	}
+	writeJSON(w, 200, map[string]any{"streams": len(streams), "ring_bytes": total, "heap_in_use_bytes": ms.HeapInuse, "mapped_bytes": ms.Sys, "released_bytes": ms.HeapReleased, "largest": largest})
+}
+
+// ── main ────────────────────────────────────────────────────────────────
+
+func listenUnix(path string) net.Listener {
+	os.Remove(path)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		log.Fatalf("listen %s: %v", path, err)
+	}
+	os.Chmod(path, 0660)
+	return ln
+}
+
+func main() {
+	sock := flag.String("sock", "", "client socket nginx proxies viewers to")
+	ctl := flag.String("ctl", "", "control socket (PHP only)")
+	ff := flag.String("ffmpeg", "ffmpeg", "ffmpeg used to remux non-TS sources")
+	_ = flag.String("font", "", "accepted for run.sh; the message overlay is not implemented")
+	conf := flag.String("config", "", "config.json written by the panel (default: next to the binary)")
+	ver := flag.Bool("version", false, "print the version")
+	flag.Parse()
+	if *ver {
+		fmt.Println("xc_fanout " + version)
+		return
+	}
+	if *sock == "" || *ctl == "" {
+		flag.Usage()
+		os.Exit(2)
+	}
+	log.SetFlags(log.LstdFlags)
+	d := &Daemon{streams: map[int]*Stream{}, ingests: map[int]*ingestListener{}, ffmpeg: *ff, sockDir: filepath.Dir(*ctl) + "/"}
+	d.confPath = *conf
+	if d.confPath == "" {
+		exe, _ := os.Executable()
+		d.confPath = filepath.Join(filepath.Dir(exe), "config.json")
+	}
+	d.loadConfig()
+	// stale ingest sockets from a previous daemon
+	if old, _ := filepath.Glob(d.sockDir + "ingest_*.sock"); old != nil {
+		for _, f := range old {
+			os.Remove(f)
+		}
+	}
+	go d.reaper()
+
+	cl := listenUnix(*sock)
+	cs := listenUnix(*ctl)
+	go func() {
+		srv := &http.Server{Handler: http.HandlerFunc(d.client), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+		log.Fatal(srv.Serve(cl))
+	}()
+	go func() {
+		srv := &http.Server{Handler: http.HandlerFunc(d.control), ReadHeaderTimeout: 10 * time.Second}
+		log.Fatal(srv.Serve(cs))
+	}()
+	log.Printf("xc_fanout %s ready: client %s, control %s", version, *sock, *ctl)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
+	<-sig
+	for _, s := range d.all() {
+		d.remove(s.id)
+	}
+	os.Remove(*sock)
+	os.Remove(*ctl)
+}
