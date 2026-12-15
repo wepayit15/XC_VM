@@ -45,7 +45,9 @@ class AsnCatalogSync {
 	 */
 	public static function run(bool $force = false): array {
 		if (defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) {
-			return ['downloaded' => false, 'upserted' => 0, 'removed' => 0, 'skipped' => 'offline'];
+			$rStats = self::sync(); // bundled bin/maxmind/blocked_asns.json.gz, no download
+			$rStats['downloaded'] = false;
+			return $rStats;
 		}
 		$rDownloaded = self::download($force);
 		$rStats = self::sync();
