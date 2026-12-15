@@ -1,4 +1,4 @@
-# XC_DM — self-hosted panel based on XC_VM 2.7.4 — v011
+# XC_DM — self-hosted panel based on XC_VM 2.7.4 — v012
 
 A one-file installer for XC_VM 2.7.4 (Vateron Media, AGPL-3.0) on **Ubuntu 24.04**.
 Nothing is downloaded except Ubuntu packages from Ubuntu's own repositories.
@@ -8,9 +8,9 @@ Files:
 
 | File | What it is |
 |---|---|
-| `xc_vm-selfhosted-v011.run` | The installer (one file, about 221 MB) |
-| `xc_vm-selfhosted-v011.run.sha256` | Its checksum |
-| `xc_vm-selfhosted-v011.zip` | This kit: patches, build scripts, tests (not needed on the server) |
+| `xc_vm-selfhosted-v012.run` | The installer (one file, about 221 MB) |
+| `xc_vm-selfhosted-v012.run.sha256` | Its checksum |
+| `xc_vm-selfhosted-v012.zip` | This kit: patches, build scripts, tests (not needed on the server) |
 
 ## Install the main server
 
@@ -18,8 +18,8 @@ Upload the `.run` and `.sha256` files to a fresh Ubuntu 24.04 VPS. Any folder wo
 
 ```bash
 cd /root                                   # wherever you uploaded the files
-sha256sum -c xc_vm-selfhosted-v011.run.sha256
-sudo bash xc_vm-selfhosted-v011.run --yes --http-port 80 --https-port 443 --sysctl yes
+sha256sum -c xc_vm-selfhosted-v012.run.sha256
+sudo bash xc_vm-selfhosted-v012.run --yes --http-port 80 --https-port 443 --sysctl yes
 ```
 
 When it finishes, it prints the admin URL (`http://<ip>/<access code>`).
@@ -95,6 +95,10 @@ This is the 2.1.1 (legacy) load-balancer model. Proxy nodes (type 1) are not sup
   - **v010:** the Watch Folder module (Vateron-Media/Module_Watchfolder 1.2.0, commit 04f8225, AGPL-3.0) is bundled in `bin/install/modules/` and installed by the installer through the panel's own module job, so nothing is downloaded. The installer also creates `/home/xc_vm/modules_archives` (owner xc_vm). 2.7.4 never creates it, and `/home/xc_vm` is root's, so every module upload failed at its last step with "Unable to create modules archive directory".
     Watch Folder needs a TMDb API key in Settings before it scans; each folder can still switch TMDb matching off. Files are imported once they have not changed for 30 s.
   - **v011:** Blocked ASN's was empty. Stock 2.7.4 downloads `blocked_asns.json.gz`, an open-data ASN catalog (RIR delegations, RIPE asnames, PeeringDB, GeoLite2-ASN) built by Vateron-Media/XC_VM_GeoLite, and loads it into `blocked_asns`. The offline build skipped both steps. The catalog (release 13.12.26, 83,980 ASNs, md5 4b1d4ed06dea01a92a11cb1596e72987) is now bundled in `bin/maxmind/`. Offline, `AsnCatalogSync::run()` loads it with the stock `sync()`, which keeps every "blocked" tick. The installer runs it once, and the GeoIP cron reloads it every Tuesday. Patch: `build/patch_asn_offline.py`.
+  - **v012:** per-line **Allowed Countries**, with several countries per line, in the line, MAG and Enigma2 forms (Advanced tab, under Forced Country). A line with a list plays only from those countries and skips the global Settings → Streaming → Allowed Countries, the way Forced Country does. Forced Country still works; if both are set, both must pass.
+    It is enforced everywhere 2.7.4 checks countries: stream auth, RTMP, the player API, and web player v1/v2 login. Refusals are logged as COUNTRY_DISALLOW / FORCED_COUNTRY_INVALID.
+    New column `lines.allowed_countries` (JSON list): it is in `database.sql` for new installs, and migration 106 adds it on existing installs. Mass edit does not set it.
+    Tested with forwarded IPs from IT, MT, US and DE: no list, a line list, a line list against a global list, the global list alone, and Forced Country with a line list. Also tested by saving the line and MAG forms in a browser. Patch: `build/patch_line_countries.py`.
 
 Still online by your choice (only when you use them): reCAPTCHA, TMDB, YouTube embeds, Dropbox/S3 backups, Telegram, a MaxMind key, and the "test proxy" tool (api.ipify.org, runs only on click).
 
@@ -125,7 +129,7 @@ git am --keep-cr /path/to/kit/patches/*.patch
 # PHP 8.3 into /home/xc_vm/bin/php, nginx into ./out:
 bash build/build_php83.sh && bash build/build_nginx.sh
 # Edit the paths at the top of build/package_v002.sh, then:
-bash build/package_v002.sh v011
+bash build/package_v002.sh v012
 ```
 
 ## Licence
