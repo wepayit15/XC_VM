@@ -1,4 +1,4 @@
-# XC_DM — self-hosted panel based on XC_VM 2.7.4 — v012
+# XC_DM — self-hosted panel based on XC_VM 2.7.4 — v013
 
 A one-file installer for XC_VM 2.7.4 (Vateron Media, AGPL-3.0) on **Ubuntu 24.04**.
 Nothing is downloaded except Ubuntu packages from Ubuntu's own repositories.
@@ -8,9 +8,9 @@ Files:
 
 | File | What it is |
 |---|---|
-| `xc_vm-selfhosted-v012.run` | The installer (one file, about 221 MB) |
-| `xc_vm-selfhosted-v012.run.sha256` | Its checksum |
-| `xc_vm-selfhosted-v012.zip` | This kit: patches, build scripts, tests (not needed on the server) |
+| `xc_vm-selfhosted-v013.run` | The installer (one file, about 221 MB) |
+| `xc_vm-selfhosted-v013.run.sha256` | Its checksum |
+| `xc_vm-selfhosted-v013.zip` | This kit: patches, build scripts, tests (not needed on the server) |
 
 ## Install the main server
 
@@ -18,8 +18,8 @@ Upload the `.run` and `.sha256` files to a fresh Ubuntu 24.04 VPS. Any folder wo
 
 ```bash
 cd /root                                   # wherever you uploaded the files
-sha256sum -c xc_vm-selfhosted-v012.run.sha256
-sudo bash xc_vm-selfhosted-v012.run --yes --http-port 80 --https-port 443 --sysctl yes
+sha256sum -c xc_vm-selfhosted-v013.run.sha256
+sudo bash xc_vm-selfhosted-v013.run --yes --http-port 80 --https-port 443 --sysctl yes
 ```
 
 When it finishes, it prints the admin URL (`http://<ip>/<access code>`).
@@ -99,6 +99,7 @@ This is the 2.1.1 (legacy) load-balancer model. Proxy nodes (type 1) are not sup
     It is enforced everywhere 2.7.4 checks countries: stream auth, RTMP, the player API, and web player v1/v2 login. Refusals are logged as COUNTRY_DISALLOW / FORCED_COUNTRY_INVALID.
     New column `lines.allowed_countries` (JSON list): it is in `database.sql` for new installs, and migration 106 adds it on existing installs. Mass edit does not set it.
     Tested with forwarded IPs from IT, MT, US and DE: no list, a line list, a line list against a global list, the global list alone, and Forced Country with a line list. Also tested by saving the line and MAG forms in a browser. Patch: `build/patch_line_countries.py`.
+  - **v013:** the expiry reminder message (Settings → General → Expiry Reminders) supports `{days}` (days left, rounded up), as well as the stock `{date}` and `{line}`. Example: "Please note that your subscription will expire in {days} days." It was tested with a MAG device 3 days before expiry. Patch: `build/patch_reminder_days.py`.
 
 Still online by your choice (only when you use them): reCAPTCHA, TMDB, YouTube embeds, Dropbox/S3 backups, Telegram, a MaxMind key, and the "test proxy" tool (api.ipify.org, runs only on click).
 
@@ -129,7 +130,7 @@ git am --keep-cr /path/to/kit/patches/*.patch
 # PHP 8.3 into /home/xc_vm/bin/php, nginx into ./out:
 bash build/build_php83.sh && bash build/build_nginx.sh
 # Edit the paths at the top of build/package_v002.sh, then:
-bash build/package_v002.sh v012
+bash build/package_v002.sh v013
 ```
 
 ## Licence
