@@ -271,6 +271,10 @@ if __name__ == "__main__":
     total_ram_mb = get_system_ram_mb()
     with io.open("/etc/mysql/mariadb.conf.d/50-server.cnf", "w", encoding="utf-8") as f:
         f.write(generate_mysql_config(total_ram_mb))
+        # v017: MariaDB caps every login's idle time itself, so a web request
+        # (an LB's play request above all) need not spend a round trip to MAIN
+        # on SET SESSION (Database::serverAppliesTimeouts()).
+        f.write("\n[mysqld]\ninit_connect = 'SET SESSION wait_timeout=60, interactive_timeout=60'\n")
     svc("restart", "mariadb")
     time.sleep(5)
 
