@@ -211,8 +211,12 @@ class MultiAjaxController extends BaseAjaxController {
 		} elseif ($rSub == 'disable_proxy' && $rType == 'server') {
 			$db->query('UPDATE `servers` SET `enable_proxy` = 0 WHERE `id` IN (' . $this->inList($rRequestIDs) . ');');
 		} elseif ($rSub == 'delete') {
+			// The full list (getAll), not the online-filtered $rServers global, as the
+			// single delete does: an offline or never-installed server was skipped
+			// here and the request still answered success.
+			$rAllServers = ServerRepository::getAll();
 			foreach ($rRequestIDs as $rServerID) {
-				if (!empty($rServers[$rServerID]) && $rServers[$rServerID]['is_main'] == 0) {
+				if (!empty($rAllServers[$rServerID]) && $rAllServers[$rServerID]['is_main'] == 0) {
 					ServerRepository::deleteById($rServerID);
 				}
 			}
