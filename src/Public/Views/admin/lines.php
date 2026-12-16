@@ -35,6 +35,7 @@ global $db;
 $rCanEdit = Authorization::check('adv', 'edit_user');
 $rCanLive = Authorization::check('adv', 'live_connections');
 $rCanFinger = Authorization::check('adv', 'fingerprint');
+$rCanConvertMag = $rCanEdit && Authorization::check('adv', 'add_mag');
 $rRedis = (bool) SettingsManager::get('redis_handler');
 $rSiteUrl = rtrim((string) (ServerRepository::getAll()[SERVER_ID]['site_url'] ?? ''), '/');
 if (empty($rSiteUrl)) {
@@ -353,6 +354,7 @@ LayoutRenderer::renderFooter('admin');
 <script>
     (function() {
         var esc = function(s) { return (s == null ? '' : String(s)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); };
+        var canConvertMag = <?= $rCanConvertMag ? 'true' : 'false'; ?>;
         var canEdit = <?= $rCanEdit ? 'true' : 'false'; ?>,
             canLive = <?= $rCanLive ? 'true' : 'false'; ?>,
             canFinger = <?= $rCanFinger ? 'true' : 'false'; ?>,
@@ -366,6 +368,11 @@ LayoutRenderer::renderFooter('admin');
             kill: <?= json_encode($language::get('kill') ?: 'Kill Connections'); ?>,
             ban: <?= json_encode($language::get('ban')); ?>,
             unban: <?= json_encode($language::get('unban')); ?>,
+            convertMag: <?= json_encode($language::get('convert_to_mag') ?: 'Convert to MAG'); ?>,
+            macPrompt: <?= json_encode($language::get('convert_to_mag_prompt') ?: 'MAC address of the MAG box (e.g. 00:1A:79:12:34:56). The line will then only work on that box, not in apps:'); ?>,
+            macInvalid: <?= json_encode($language::get('mac_invalid') ?: 'That is not a valid MAC address.'); ?>,
+            macExists: <?= json_encode($language::get('mac_in_use') ?: 'That MAC address is already in use.'); ?>,
+            converted: <?= json_encode($language::get('converted_to_mag') ?: 'Converted to MAG.'); ?>,
             enable: <?= json_encode($language::get('enable')); ?>,
             disable: <?= json_encode($language::get('disable')); ?>,
             del: <?= json_encode($language::get('delete')); ?>,
@@ -584,6 +591,7 @@ LayoutRenderer::renderFooter('admin');
                         if (canEdit) {
                             items += '<div class="dropdown-divider"></div>';
                             items += '<a class="dropdown-item js-act" href="javascript:void(0);" data-sub="kill" data-id="' + esc(row.id) + '">' + esc(lang.kill) + '</a>';
+                            if (canConvertMag && !row.restreamer) { items += '<a class="dropdown-item js-convert-mag" href="javascript:void(0);" data-id="' + esc(row.id) + '">' + esc(lang.convertMag) + '</a>'; }
                             items += row.admin_enabled ?
                                 '<a class="dropdown-item js-act" href="javascript:void(0);" data-sub="ban" data-id="' + esc(row.id) + '">' + esc(lang.ban) + '</a>' :
                                 '<a class="dropdown-item js-act" href="javascript:void(0);" data-sub="unban" data-id="' + esc(row.id) + '">' + esc(lang.unban) + '</a>';
@@ -660,6 +668,19 @@ LayoutRenderer::renderFooter('admin');
                     }
                 });
         };
+        // XC_DM v019: Convert to MAG (asks for the box's MAC).
+        jQuery('#lines-table tbody').on('click', '.js-convert-mag', function() {
+            var id = this.getAttribute('data-id');
+            var mac = window.prompt(lang.convertMag + '\n\n' + lang.macPrompt, '');
+            if (!mac) { return; }
+            fetch('./api?action=line&sub=convert_mag&user_id=' + encodeURIComponent(id) + '&mac=' + encodeURIComponent(mac.trim()), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function(r) { return r.json(); })
+                .then(function(dt) {
+                    if (dt && dt.result === true) { xcToast(lang.converted, 'success'); table.ajax.reload(null, false); return; }
+                    xcToast(dt && dt.status === 19 ? lang.macInvalid : (dt && dt.status === 23 ? lang.macExists : lang.error), 'error');
+                })
+                .catch(function() { xcToast(lang.error, 'error'); });
+        });
         jQuery('#lines-table tbody').on('click', '.js-act', function() {
             var sub = this.getAttribute('data-sub'),
                 id = this.getAttribute('data-id');

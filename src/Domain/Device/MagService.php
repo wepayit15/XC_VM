@@ -420,6 +420,65 @@ class MagService {
 	}
 
 	/**
+	 * A MAC as stored for a box: AA:BB:CC:DD:EE:FF, from any of the usual ways
+	 * of typing it (dashes, no separators, lower case); null when not a MAC.
+	 */
+	public static function normalizeMac(string $rMac): ?string {
+		$rHex = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $rMac));
+		if (strlen($rHex) !== 12 || preg_replace('/[\s:.-]/', '', $rMac) !== preg_replace('/[^0-9A-Fa-f]/', '', $rMac)) {
+			return null;
+		}
+		$rMac = implode(':', str_split($rHex, 2));
+		return filter_var($rMac, FILTER_VALIDATE_MAC) ? $rMac : null;
+	}
+
+	/**
+	 * Convert a line into a MAG device on that same line (XC_DM v019): the
+	 * reverse of "Convert to Line" (deleteDevice(..., $rConvert = true)).
+	 *
+	 * The line keeps its expiry, package, bouquets, owner and notes; it becomes
+	 * what MagService::process() makes a MAG's line (is_mag 1, one connection,
+	 * outputs ts and m3u8), and the box is added with the MAC given. From then
+	 * on the line is refused to apps by username and password, as every MAG's
+	 * line is.
+	 *
+	 * @param int    $rLineID Line id (a plain line: not a device, not a restreamer).
+	 * @param string $rMac    The box's MAC.
+	 * @return array ['status' => STATUS_*, 'mag_id' => int|null]
+	 */
+	public static function convertLine(int $rLineID, string $rMac): array {
+		$db = self::db();
+		$rMac = self::normalizeMac($rMac);
+		if ($rMac === null) {
+			return ['status' => STATUS_INVALID_MAC, 'mag_id' => null];
+		}
+		$db->query('SELECT `id`, `is_mag`, `is_e2`, `is_restreamer` FROM `lines` WHERE `id` = ?;', $rLineID);
+		$rLine = $db->num_rows() === 1 ? $db->get_row() : null;
+		if (!$rLine || $rLine['is_mag'] || $rLine['is_e2'] || $rLine['is_restreamer']) {
+			return ['status' => STATUS_INVALID_USER, 'mag_id' => null];
+		}
+		$db->query('SELECT `mag_id` FROM `mag_devices` WHERE `user_id` = ? OR `mac` = ? LIMIT 1;', $rLineID, $rMac);
+		if ($db->num_rows() > 0) {
+			return ['status' => STATUS_EXISTS_MAC, 'mag_id' => null];
+		}
+		$db->query('SELECT `device_id` FROM `enigma2_devices` WHERE `user_id` = ? LIMIT 1;', $rLineID);
+		if ($db->num_rows() > 0) {
+			return ['status' => STATUS_INVALID_USER, 'mag_id' => null];
+		}
+		// The device first: a failed line update takes it away again.
+		if (!$db->query("INSERT INTO `mag_devices`(`user_id`, `mac`, `theme_type`, `lock_device`, `ver`, `device_id`, `device_id2`, `hw_version`, `stb_type`, `image_version`, `sn`, `created`) VALUES(?, ?, ?, 0, '', '', '', '', '', '', '', ?);", $rLineID, $rMac, intval(SettingsManager::get('mag_default_type')), time())) {
+			return ['status' => STATUS_FAILURE, 'mag_id' => null];
+		}
+		$rMagID = (int) $db->last_insert_id();
+		if (!$db->query("UPDATE `lines` SET `is_mag` = 1, `is_e2` = 0, `max_connections` = 1, `allowed_outputs` = '[1,2]' WHERE `id` = ?;", $rLineID)) {
+			$db->query('DELETE FROM `mag_devices` WHERE `mag_id` = ?;', $rMagID);
+			return ['status' => STATUS_FAILURE, 'mag_id' => null];
+		}
+		LineService::updateLineSignal($rLineID);
+		return ['status' => STATUS_SUCCESS, 'mag_id' => $rMagID];
+	}
+
+	/**
 	 * Sync MAG device(s) with their owning line's settings.
 	 *
 	 * @param int      $rUserID   Line/user id.

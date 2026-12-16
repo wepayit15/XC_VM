@@ -2,6 +2,7 @@
 
 namespace XcVm\Public\Controllers\Reseller\Ajax;
 
+use XcVm\Domain\Device\MagService;
 use XcVm\Core\Auth\Authorization;
 use XcVm\Core\Config\SettingsManager;
 use XcVm\Core\Http\RequestManager;
@@ -65,6 +66,22 @@ class LineAjaxController extends BaseResellerAjaxController {
 					LineService::updateLineSignal($rUserID);
 					$db->query("INSERT INTO `users_logs`(`owner`, `type`, `action`, `log_id`, `package_id`, `cost`, `credits_after`, `date`, `deleted_info`) VALUES(?, 'line', ?, ?, null, ?, ?, ?, ?);", $rUserInfo['id'], 'disable', RequestManager::get('user_id'), 0, $rUserInfo['credits'], time(), json_encode($rLine));
 					echo json_encode(['result' => true]);
+					exit();
+				}
+
+				if ($rSub == 'convert_mag') {
+					// XC_DM v019: the reverse of a MAG's "Convert to Line", free of credits like it.
+					if (empty($rPermissions['create_mag'])) {
+						echo json_encode(['result' => false, 'error' => 'No permissions.']);
+						exit();
+					}
+					$rConverted = MagService::convertLine($rUserID, (string) RequestManager::get('mac'));
+					if ($rConverted['status'] !== STATUS_SUCCESS) {
+						echo json_encode(['result' => false, 'status' => $rConverted['status']]);
+						exit();
+					}
+					$db->query("INSERT INTO `users_logs`(`owner`, `type`, `action`, `log_id`, `package_id`, `cost`, `credits_after`, `date`, `deleted_info`) VALUES(?, 'mag', ?, ?, null, ?, ?, ?, ?);", $rUserInfo['id'], 'convert', $rConverted['mag_id'], 0, $rUserInfo['credits'], time(), json_encode($rLine));
+					echo json_encode(['result' => true, 'mag_id' => $rConverted['mag_id']]);
 					exit();
 				}
 

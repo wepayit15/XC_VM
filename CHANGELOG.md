@@ -1,0 +1,109 @@
+# XC_DM changelog
+
+XC_DM is a self-hosted build of XC_VM 2.7.4 (Vateron Media, AGPL-3.0) for Ubuntu 24.04.
+It runs with no licence, no external downloads and no closed components. Each version ships as:
+
+- `xc_vm-selfhosted-vNNN.run`: the one-file installer for a new MAIN.
+- `xc_vm-selfhosted-vNNN-hotfix-main.tar.gz` and `…-hotfix-lb.tar.gz`: update an existing MAIN or load balancer with `tar xzf FILE -C / --no-overwrite-dir`.
+- `xc_vm-selfhosted-vNNN.zip`: the build kit (patches, build scripts, open fanout daemon source, tests).
+
+Versions are listed newest first.
+
+---
+
+## v019 (2026-12-16)
+**New feature**
+- **Convert to MAG** for lines, in both the reseller and the admin line lists. It is the reverse of the existing "Convert to Line" for MAG devices.
+  - The panel asks for the box's MAC address. Dashes, no separators and lower case are all accepted, and the MAC is stored as `AA:BB:CC:DD:EE:FF`.
+  - The line keeps its expiry, package, bouquets, owner and notes. It becomes a MAG line: 1 connection, outputs ts and m3u8. From then on it works only on that box, not in apps by username and password.
+  - The conversion is refused for an invalid MAC, a MAC already in use, a line that is already a MAG or Enigma device, and a restreamer.
+  - Resellers need the "create MAG" permission (plus "create line"); admins need "add MAG". The conversion is free of credits, like "Convert to Line", and the reseller's logs record it.
+- This changelog.
+
+## v018 (2026-12-16)
+**Speed**
+- Faster stream start. Every server's TCP initial window is raised from 10 to 32 packets on its default routes (IPv4 and IPv6), so a viewer's first data arrives in fewer round trips. Measured on a load balancer, it brought the first picture about 0.11 s forward.
+  - The setting survives reboots and network renewals: the minute root job (`cron:root_signals`) puts it back. Code: `Core/Net/TcpInitialWindow.php`.
+  - To turn it off on a server, write `0` to `/home/xc_vm/config/initcwnd`. A number from 4 to 128 there sets another value.
+
+## v017 (2026-12-16)
+**Speed**
+- Two fewer database round trips per play request. These matter most on load balancers, which talk to MAIN's database over the network: the LB step was 0.225 s and is now 0.16 s, at 25 ms from MAIN.
+  - A web request no longer sends `SET NAMES` / `SET SESSION`. MAIN's MariaDB now applies the 60 s idle cap itself (`init_connect`), and the minute cron keeps a marker file in step, so this heals itself.
+  - A connection opened or used in the last 5 seconds is no longer pinged with `SELECT 1` before use.
+- The installer sets `init_connect` on new installs.
+
+## v016 (2026-12-16)
+**Fixes**
+- The dashboard bandwidth (input/output Mbps) showed 0 on every server. The bandwidth sampler `bin/network` was missing, because upstream downloads it prebuilt; it now runs the bundled `network.py`.
+- Bulk server delete (tick servers, then Delete) skipped servers that were offline or never installed, and still reported success. It now deletes them.
+- The LB package on MAIN can be rebuilt after a hotfix (`rebuild_lb_package.py`), so newly installed load balancers get the current version.
+
+## v015 (2026-12-16)
+**Fixes**
+- Fanout daemon memory leak, fixed in open fanout daemon `open-1.0.3`. When a source's timestamps jumped backwards, an HLS segment was never closed and grew by about 2 GB an hour, until the server ran out of memory and all streams restarted.
+  - Segments are now cut on timestamp jumps, with a hard size limit.
+  - The daemon has a memory cap (a quarter of RAM) and trims its own buffers past 1.5 times that cap, instead of being killed.
+- Hotfix archives contained folder entries owned by root. Unpacking them made `bin/install` and `bin/maxmind` root's, so the panel could not start load balancer installs. Archives now hold only files, each with the owner the panel expects.
+
+## v014 (2026-12-15)
+- **Watch Folder module 1.1.5** bundled, because it matches core 2.7.4: the per-file import log works again.
+- The hotfix builder makes separate MAIN and load balancer archives. An LB only gets the files its build includes.
+
+## v013 (2026-12-15)
+- **Expiry reminders:** new `{days}` placeholder (days left until the line expires), alongside the date.
+
+## v012 (2026-12-15)
+**New feature**
+- **Allowed Countries per line:** several countries per line, MAG or Enigma device. It is enforced at every country check (stream auth, RTMP, API, both player logins).
+
+## v011 (2026-12-15)
+- **Blocked ASNs / ISPs** list filled offline from the bundled open-data catalog (XC_VM_GeoLite 13.12.26, 83,980 ASNs). Existing ticks are kept.
+
+## v010 (2026-12-15)
+- **Watch Folder module** bundled and installed with the panel.
+- The installer creates `modules_archives`, so module uploads work.
+
+## v009 (2026-12-15)
+**Branding**
+- Shown as **XC_DM** (display text, logo, default server name). Internal names are unchanged.
+- The credit line keeps the Vateron Media attribution (AGPL section 7b).
+- No licence row or licence checks. The AGPL `LICENSE` file stays.
+
+## v008 (2026-12-14)
+**Fix**
+- With fanout on, streams whose picture size the probe missed failed to start ("dimensions not set"). The probe now has a minimum of 10 MB / 10 s on that path.
+
+## v007 (2026-12-14)
+- Open fanout daemon 1.0.1: on-demand streams start cold correctly.
+
+## v006 (2026-12-14)
+- The open fanout daemon `xc_fanout` is allowed by the fanout gate, replacing Vateron's closed daemon.
+- Admin sessions are kept for 60 minutes.
+
+## v005 (2026-12-14)
+- nginx pid files moved to `logs/`, because `bin/nginx` belongs to root.
+
+## v004 (2026-12-14)
+- The dashboard shows the fanout daemon as "not included (off)" instead of "down".
+
+## v003 (2026-12-14)
+- Admin forms work with the self-hosted core class loaded in front of them (fixed "An error occurred" when saving forms).
+
+## v002 (2026-12-14): first self-hosted build
+- An **open core class** replaces Vateron's closed licensed `xcvm_core` module (database connection, licence gate).
+- **Offline mode:** no update checks, binaries download or panel-log upload. Binaries are bundled. Fonts and icons are local.
+- **One-file installer** for Ubuntu 24.04.
+- **Legacy load balancers:** install over SSH from the panel, database grant without FLUSH, grant check, and listen ports.
+- The watchdog is kept alive, and the config file is owned by `xc_vm`.
+
+---
+
+### Server-side settings applied on the live servers (not code)
+- **MAIN's MariaDB:** `init_connect` set (from v017). New installs get it automatically.
+- **Fanout:** off, by choice. The streams use the classic path, which measured as fast or faster at current size.
+
+### Known limits and recommendations
+- Load balancers register every viewer in MAIN's database: 6 round trips per channel start. Put load balancers in the same datacenter as MAIN (ping 1–5 ms) for the fastest zapping.
+- MAIN's MariaDB `max_connections` is 300. Raise it (about 2,000–3,000 on a large MAIN) before passing about 1,000 viewers.
+- Servers' "Max Clients" defaults to 250 per load balancer. Raise it as you add customers.

@@ -34,6 +34,7 @@ global $db;
 
 $rCanDownload = !empty($rPermissions['allow_download']);
 $rCanLive = !empty($rPermissions['reseller_client_connection_logs']);
+$rCanConvertMag = !empty($rPermissions['create_mag']);
 $rRedis = (bool) SettingsManager::get('redis_handler');
 $rSiteUrl = rtrim((string) (ServerRepository::getAll()[SERVER_ID]['site_url'] ?? ''), '/');
 if (empty($rSiteUrl)) {
@@ -356,7 +357,7 @@ LayoutRenderer::renderFooter('reseller');
 <script>
     (function() {
         var esc = function(s) { return (s == null ? '' : String(s)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); };
-        var canDownload = <?= $rCanDownload ? 'true' : 'false'; ?>, canLive = <?= $rCanLive ? 'true' : 'false'; ?>, redis = <?= $rRedis ? 'true' : 'false'; ?>;
+        var canDownload = <?= $rCanDownload ? 'true' : 'false'; ?>, canLive = <?= $rCanLive ? 'true' : 'false'; ?>, redis = <?= $rRedis ? 'true' : 'false'; ?>, canConvertMag = <?= $rCanConvertMag ? 'true' : 'false'; ?>;
         var siteUrl = <?= json_encode($rSiteUrl); ?> || window.location.origin;
         var lang = {
             edit: <?= json_encode($language::get('edit')); ?>,
@@ -364,6 +365,11 @@ LayoutRenderer::renderFooter('reseller');
             whatsapp: 'WhatsApp Renewal',
             kill: <?= json_encode($language::get('kill') ?: 'Kill Connections'); ?>,
             resetIsp: 'Reset ISP Lock',
+            convertMag: <?= json_encode($language::get('convert_to_mag') ?: 'Convert to MAG'); ?>,
+            macPrompt: <?= json_encode($language::get('convert_to_mag_prompt') ?: 'MAC address of the MAG box (e.g. 00:1A:79:12:34:56). The line will then only work on that box, not in apps:'); ?>,
+            macInvalid: <?= json_encode($language::get('mac_invalid') ?: 'That is not a valid MAC address.'); ?>,
+            macExists: <?= json_encode($language::get('mac_in_use') ?: 'That MAC address is already in use.'); ?>,
+            converted: <?= json_encode($language::get('converted_to_mag') ?: 'Converted to MAG.'); ?>,
             enable: <?= json_encode($language::get('enable')); ?>,
             disable: <?= json_encode($language::get('disable')); ?>,
             del: <?= json_encode($language::get('delete')); ?>,
@@ -449,6 +455,7 @@ LayoutRenderer::renderFooter('reseller');
                         items += '<div class="dropdown-divider"></div>';
                         if (canLive && row.active_connections > 0) { items += '<a class="dropdown-item js-act" href="javascript:void(0);" data-sub="kill_line" data-id="' + esc(row.id) + '">' + esc(lang.kill) + '</a>'; }
                         if (row.is_isplock) { items += '<a class="dropdown-item js-act" href="javascript:void(0);" data-sub="reset_isp" data-id="' + esc(row.id) + '">' + esc(lang.resetIsp) + '</a>'; }
+                        if (canConvertMag) { items += '<a class="dropdown-item js-convert-mag" href="javascript:void(0);" data-id="' + esc(row.id) + '">' + esc(lang.convertMag) + '</a>'; }
                         items += row.enabled
                             ? '<a class="dropdown-item js-act" href="javascript:void(0);" data-sub="disable" data-id="' + esc(row.id) + '">' + esc(lang.disable) + '</a>'
                             : '<a class="dropdown-item js-act" href="javascript:void(0);" data-sub="enable" data-id="' + esc(row.id) + '">' + esc(lang.enable) + '</a>';
@@ -476,6 +483,19 @@ LayoutRenderer::renderFooter('reseller');
                 .then(function(r) { return r.json(); })
                 .then(function(dt) { if (!dt || dt.result !== true) { throw new Error('fail'); } });
         };
+        // XC_DM v019: Convert to MAG (asks for the box's MAC).
+        jQuery('#lines-table tbody').on('click', '.js-convert-mag', function() {
+            var id = this.getAttribute('data-id');
+            var mac = window.prompt(lang.convertMag + '\n\n' + lang.macPrompt, '');
+            if (!mac) { return; }
+            fetch('./api?action=line&sub=convert_mag&user_id=' + encodeURIComponent(id) + '&mac=' + encodeURIComponent(mac.trim()), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function(r) { return r.json(); })
+                .then(function(dt) {
+                    if (dt && dt.result === true) { xcToast(lang.converted, 'success'); table.ajax.reload(null, false); return; }
+                    xcToast(dt && dt.status === 19 ? lang.macInvalid : (dt && dt.status === 23 ? lang.macExists : lang.error), 'error');
+                })
+                .catch(function() { xcToast(lang.error, 'error'); });
+        });
         jQuery('#lines-table tbody').on('click', '.js-act', function() {
             var sub = this.getAttribute('data-sub'), id = this.getAttribute('data-id');
             var go = function() { rowApi(id, sub).then(function() { table.ajax.reload(null, false); }).catch(function() { xcToast(lang.error, 'error'); }); };

@@ -2,6 +2,7 @@
 
 namespace XcVm\Public\Controllers\Admin\Ajax;
 
+use XcVm\Domain\Device\MagService;
 use XcVm\Core\Http\RequestManager;
 use XcVm\Domain\Line\LineService;
 use XcVm\Domain\Stream\ConnectionTracker;
@@ -38,6 +39,18 @@ class UserAjaxController extends BaseAjaxController {
 		if ($rSub == 'delete') {
 			LineService::deleteLineById($rUserID);
 			$this->ok();
+		}
+
+		if ($rSub == 'convert_mag') {
+			// XC_DM v019: the reverse of a MAG's "Convert to Line".
+			$this->gate('adv', 'add_mag');
+			$rConverted = MagService::convertLine($rUserID, (string) RequestManager::get('mac'));
+			if ($rConverted['status'] !== STATUS_SUCCESS) {
+				echo json_encode(['result' => false, 'status' => $rConverted['status']]);
+				exit();
+			}
+			echo json_encode(['result' => true, 'mag_id' => $rConverted['mag_id']]);
+			exit();
 		}
 
 		$this->lineStateAction($rSub, $rUserID);
