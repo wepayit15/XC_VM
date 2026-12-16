@@ -1,0 +1,5 @@
+#!/bin/sh
+# XC_DM self-hosted: the bandwidth sampler cron:servers starts as bin/network.
+# Upstream ships it prebuilt in the binaries download; offline, it is network.py,
+# which writes tmp/logs/network every 2 s for the dashboard's input/output figures.
+exec /usr/bin/python3 /home/xc_vm/bin/network.py "$@"
