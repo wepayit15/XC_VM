@@ -334,6 +334,9 @@ class DatabaseHandler extends Database {
 
 		$elapsed = microtime(true) - $start;
 		$this->queryTime += $elapsed;
+		if ($result !== false) {
+			$this->markActive();
+		}
 
 		return $result;
 	}

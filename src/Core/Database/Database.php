@@ -25,6 +25,13 @@ class Database {
 
 	public $connected = false;
 
+	/**
+	 * When this handle last connected or ran a query without error
+	 * (microtime). recentlyActive() reads it, so a request that connected a
+	 * moment ago does not ask the server whether it is still there.
+	 */
+	protected float $rLastActive = 0.0;
+
 	/** Last PDO error message (empty when the last query succeeded). */
 	protected $lastError = '';
 
@@ -121,6 +128,23 @@ class Database {
 	}
 
 	/**
+	 * Connected or used without error within the last $rSeconds: the caller
+	 * may take the connection as alive without the `SELECT 1` of ping(). Each
+	 * round trip to MAIN costs a load balancer its distance from it, and a
+	 * play request reached connectLazy() just after connecting. A connection
+	 * that died in that moment is still recovered: query() reconnects on a
+	 * failed query (DatabaseHandler::shouldReconnect(), which pings for real).
+	 */
+	public function recentlyActive(float $rSeconds = 5.0): bool {
+		return $this->dbh && $this->rLastActive > 0 && microtime(true) - $this->rLastActive < $rSeconds;
+	}
+
+	/** Mark the connection as just used (DatabaseHandler::query() on success). */
+	public function markActive(): void {
+		$this->rLastActive = microtime(true);
+	}
+
+	/**
 	 * Connect using the panel's configured credentials.
 	 *
 	 * IMPORTANT: `$migrate` selects the TARGET schema, not just the failure mode.
@@ -168,10 +192,30 @@ class Database {
 
 		$this->dbh->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
 		$this->connected = true;
-		$this->applySessionTimeouts();
+		$this->markActive();
+		// The DSN already asks for utf8mb4 (\XC_VM::db_connect), so SET NAMES only
+		// repeats it: a web request skips the round trip when MAIN applies the
+		// idle cap itself (serverAppliesTimeouts()).
+		if (!self::serverAppliesTimeouts()) {
+			$this->applySessionTimeouts();
+		}
 
 		return true;
 	}
+
+	/**
+	 * True in a web request when MAIN's MariaDB runs the session idle cap for
+	 * every login (`init_connect`, see applySessionTimeouts()): cron:servers
+	 * checks MAIN's @@init_connect each minute and keeps CACHE_TMP_PATH's
+	 * `db_init_connect` marker in step. A CLI process (daemons, crons) always
+	 * sets its own: it is long-lived and the round trip costs nothing there.
+	 */
+	public static function serverAppliesTimeouts(): bool {
+		return PHP_SAPI !== 'cli' && defined('CACHE_TMP_PATH') && is_file(CACHE_TMP_PATH . 'db_init_connect');
+	}
+
+	/** The `init_connect` MAIN's MariaDB is given so that serverAppliesTimeouts() holds. */
+	public const INIT_CONNECT = 'SET SESSION wait_timeout=60, interactive_timeout=60';
 
 	/**
 	 * Force a short session idle-timeout so orphaned connections self-expire.
@@ -218,6 +262,7 @@ class Database {
 
 		$this->dbh->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
 		$this->connected = true;
+		$this->markActive();
 		$this->applySessionTimeouts();
 
 		return true;

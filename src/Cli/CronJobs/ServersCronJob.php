@@ -203,6 +203,27 @@ class ServersCronJob implements CommandInterface {
 		// With the TELEMETRY flow the node's agent samples the network (and the
 		// rest); network.py and this cron's stats row stand down.
 		$rAgentTelemetry = NodeFlows::on(NodeFlows::TELEMETRY);
+
+		// Web requests skip their SET SESSION round trip only while MAIN's
+		// MariaDB applies the idle cap itself (Database::serverAppliesTimeouts()).
+		if (!NodeRole::refusesConnects()) {
+			$rInit = '';
+			try {
+				if ($db->query('SELECT @@init_connect AS `ic`;')) {
+					$rInit = (string) ($db->get_row()['ic'] ?? '');
+				}
+			} catch (\Throwable $e) {
+				$rInit = '';
+			}
+			$rMarker = CACHE_TMP_PATH . 'db_init_connect';
+			if (stripos($rInit, 'wait_timeout') !== false) {
+				if (!is_file($rMarker)) {
+					@file_put_contents($rMarker, $rInit);
+				}
+			} elseif (is_file($rMarker)) {
+				@unlink($rMarker);
+			}
+		}
 		if ($rAgentTelemetry) {
 			foreach (ProcessManager::findProcessPIDs([BIN_PATH . 'network']) as $rPID) {
 				ProcessManager::kill($rPID);

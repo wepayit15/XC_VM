@@ -41,7 +41,7 @@ class DatabaseFactory {
 	public static function connect() {
 		global $db;
 
-		if (is_object($db) && method_exists($db, 'ping') && $db->ping()) {
+		if (is_object($db) && method_exists($db, 'ping') && ((method_exists($db, 'recentlyActive') && $db->recentlyActive()) || $db->ping())) {
 			self::$instance = $db;
 			return;
 		}
@@ -77,7 +77,7 @@ class DatabaseFactory {
 	public static function connectLazy() {
 		global $db;
 
-		if (is_object($db) && method_exists($db, 'ping') && $db->ping()) {
+		if (is_object($db) && method_exists($db, 'ping') && ((method_exists($db, 'recentlyActive') && $db->recentlyActive()) || $db->ping())) {
 			self::$instance = $db;
 			return;
 		}
