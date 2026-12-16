@@ -588,6 +588,8 @@ if (!(defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) && !LicenseGate::licensed()):
                                 $rMetrics[] = ['io', 'IO', 'tabler-arrows-exchange'];
                                 $rMetrics[] = ['fs', 'DISK', 'tabler-database'];
                             }
+                            // XC_DM v020: output as a share of the server's Network Speed.
+                            $rMetrics[] = ['net', 'NET', 'tabler-arrow-up-right'];
                             foreach ($rMetrics as [$rMk, $rMl, $rMi]): ?>
                                 <div class="dashboard-metric">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
@@ -703,6 +705,7 @@ LayoutRenderer::renderFooter('admin');
                             if (s.uptime) setText('s_' + s.server_id + '_uptime', s.uptime.split(' ').slice(0, 2).join(' '));
                             setServerBar(s.server_id, 'cpu', s.cpu);
                             setServerBar(s.server_id, 'mem', s.mem);
+                            setServerBar(s.server_id, 'net', pctOf(Math.floor((s.bytes_sent || 0) / 125000), s.network_guaranteed_speed || 1000));
                             if (s.server_type == 0) {
                                 setServerBar(s.server_id, 'io', s.io);
                                 setServerBar(s.server_id, 'fs', s.fs);

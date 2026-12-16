@@ -169,10 +169,20 @@ class ServerService {
 				$rPorts['https'][] = intval($rPort);
 			}
 		}
-		self::changePort($rInsertID, 0, $rPorts['http'], false);
-		self::changePort($rInsertID, 1, $rPorts['https'], false);
-		self::changePort($rInsertID, 2, [$rArray['rtmp_port']], false);
-		self::setServices($rInsertID, intval($rArray['total_services']), true);
+		// XC_DM v020: a save restarts the node's service (every viewer on it
+		// reconnects) only when the PHP service count changed, which rebuilds
+		// the php-fpm pools. Changed ports alone get nginx's graceful reload
+		// (open connections finish on the old workers); any other edit (Max
+		// Clients, name, Network Speed, ...) touches nothing running.
+		$rServicesChanged = intval($rServer['total_services'] ?? 0) !== intval($rArray['total_services']);
+		$rPortsChanged = self::portList($rServer) !== self::portList($rArray);
+		$rReloadPorts = $rPortsChanged && !$rServicesChanged;
+		self::changePort($rInsertID, 0, $rPorts['http'], $rReloadPorts);
+		self::changePort($rInsertID, 1, $rPorts['https'], $rReloadPorts);
+		self::changePort($rInsertID, 2, [$rArray['rtmp_port']], $rReloadPorts);
+		if ($rServicesChanged) {
+			self::setServices($rInsertID, intval($rArray['total_services']), true);
+		}
 
 		if (!empty($rArray['governor'])) {
 			self::setGovernor($rInsertID, $rArray['governor']);
@@ -482,6 +492,31 @@ class ServerService {
 	 * @param bool  $rReload   Reload services after the change.
 	 * @return mixed Result.
 	 */
+	/**
+	 * The ports a server row listens on, as one comparable list: HTTP
+	 * (broadcast + extra), HTTPS (broadcast + extra) and RTMP. Saving a server
+	 * compares the stored row with the new values to know whether nginx needs
+	 * a reload (XC_DM v020).
+	 *
+	 * @param array $rRow `servers` row or the array about to be saved.
+	 */
+	public static function portList(array $rRow): array {
+		$rSplit = static function ($rFirst, $rMore): array {
+			$rList = [];
+			foreach (array_merge([$rFirst], explode(',', (string) $rMore)) as $rPort) {
+				if (is_numeric($rPort) && (int) $rPort > 0) {
+					$rList[] = (int) $rPort;
+				}
+			}
+			return $rList;
+		};
+		return [
+			'http' => $rSplit($rRow['http_broadcast_port'] ?? null, $rRow['http_ports_add'] ?? ''),
+			'https' => $rSplit($rRow['https_broadcast_port'] ?? null, $rRow['https_ports_add'] ?? ''),
+			'rtmp' => (int) ($rRow['rtmp_port'] ?? 0),
+		];
+	}
+
 	public static function changePort(int $rServerID, int $rType, mixed $rPorts, bool $rReload = false) {
 		$db = self::db();
 		NodeActions::setPorts(intval($rServerID), intval($rType), $rPorts, $rReload, $db);
