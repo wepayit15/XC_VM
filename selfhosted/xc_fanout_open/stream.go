@@ -77,6 +77,7 @@ type Stream struct {
 	discNext  bool
 	segFast   bool
 	fastNext  bool      // next segment is the first after a (re)start: cut short
+	cutNext   bool      // a new feed began: close the open segment at its first keyframe
 	regAt     time.Time // when the stream was last registered
 
 	// viewers and activity
@@ -122,6 +123,7 @@ func (s *Stream) discontinuity() {
 	s.partial = nil
 	s.discNext = true
 	s.fastNext = true
+	s.cutNext = true
 	s.mu.Unlock()
 }
 
@@ -196,32 +198,58 @@ func (s *Stream) packet(p []byte) {
 	s.cur.data = append(s.cur.data, p...)
 
 	// ── HLS segmenter ──
+	// A segment is cut at a join point once it is long enough. Its length comes
+	// from the PTS while the PTS runs forward sanely; a PTS that jumps (a source
+	// restart or switch sends it backwards or far ahead) cuts at once and marks a
+	// discontinuity, so an open segment can never grow without end. A size cap
+	// cuts too, whatever the timestamps say.
 	cut := false
+	jump := false
 	if key || audioOnly {
-		if len(s.segBuf) == 0 {
-			cut = false
-		} else {
+		if len(s.segBuf) > 0 {
 			// The first segment after a (re)start is short, as ffmpeg's own HLS
 			// fast start, so a player (and the panel's off-air check) gets one soon.
 			target := float64(cfg.HlsTargetSec)
 			if s.segFast && target > 2 {
 				target = 2
 			}
-			if s.segHasPTS && hasPTS {
+			switch {
+			case s.cutNext:
+				cut, jump = true, true
+			case len(s.segBuf) >= cfg.MaxGopBytes:
+				cut = true
+			case s.segHasPTS && hasPTS && ptsJumped(s.segPTS, pts, 3*float64(cfg.HlsTargetSec)+5):
+				cut, jump = true, true
+			case s.segHasPTS && hasPTS:
 				cut = ptsDiff(s.segPTS, pts) >= target
-			} else {
+			default:
 				cut = now.Sub(s.segStart).Seconds() >= target
 			}
 		}
+		s.cutNext = false
 	}
 	if cut {
 		dur := now.Sub(s.segStart).Seconds()
-		if s.segHasPTS && hasPTS {
+		if !jump && s.segHasPTS && hasPTS {
 			if d := ptsDiff(s.segPTS, pts); d > 0 {
 				dur = d
 			}
 		}
+		if max := 3 * float64(cfg.HlsTargetSec); dur > max {
+			dur = max
+		}
+		if dur < 0.1 {
+			dur = 0.1
+		}
 		s.closeSegment(dur, cfg)
+		if jump {
+			s.discNext = true
+		}
+	}
+	// A feed with no join points at all: never hold more than a few GOPs of it.
+	if len(s.segBuf) > 4*cfg.MaxGopBytes {
+		s.segBuf = nil
+		return
 	}
 	if len(s.segBuf) == 0 {
 		if !(key || audioOnly) {
@@ -250,6 +278,9 @@ func (s *Stream) closeSegment(dur float64, cfg Config) {
 	s.segs = append(s.segs, &segment{seq: s.segSeq, data: data, dur: dur, disc: s.segDisc})
 	s.segSeq++
 	s.segBuf = s.segBuf[:0]
+	if cap(s.segBuf) > 2*cfg.MaxGopBytes {
+		s.segBuf = nil // one huge segment must not pin its buffer for good
+	}
 	// keep the window plus a few behind it for players still fetching them
 	if keep := cfg.HlsWindow + 4; len(s.segs) > keep {
 		s.segs = append([]*segment(nil), s.segs[len(s.segs)-keep:]...)

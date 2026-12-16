@@ -160,6 +160,12 @@ func nalKeyframe(p []byte, st byte) bool {
 }
 
 // ptsDiff is b-a in seconds, across the 33-bit wrap.
+// ptsJumped: b is behind a, or more than maxSec ahead of it (mod 2^33).
+func ptsJumped(a, b int64, maxSec float64) bool {
+	d := (b - a) & ((1 << 33) - 1)
+	return d > 1<<32 || float64(d)/90000.0 > maxSec
+}
+
 func ptsDiff(a, b int64) float64 {
 	d := (b - a) & ((1 << 33) - 1)
 	if d > 1<<32 {

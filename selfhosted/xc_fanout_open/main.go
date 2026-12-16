@@ -20,6 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.0.2"
+const version = "open-1.0.3"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
@@ -44,6 +45,10 @@ type Config struct {
 	DefaultPrebufferSec int     `json:"default_prebuffer_sec"`
 	DebugCats           string  `json:"debug_cats"`
 	IdleBufferRatio     float64 `json:"idle_buffer_ratio"`
+	// MemLimitMB caps the daemon's memory (0 = a quarter of the machine's RAM).
+	// Go collects harder near it, and past 1.5x the guard drops buffers instead
+	// of letting the kernel's OOM killer take the whole service down.
+	MemLimitMB int `json:"mem_limit_mb"`
 }
 
 func defaults() Config {
@@ -115,6 +120,7 @@ func (d *Daemon) loadConfig() {
 	if err != nil || st.ModTime().Equal(d.confMod) {
 		if d.conf.Load() == nil {
 			d.conf.Store(defaults().sane())
+			applyMemLimit(defaults())
 		}
 		return
 	}
@@ -124,6 +130,7 @@ func (d *Daemon) loadConfig() {
 	}
 	d.confMod = st.ModTime()
 	d.conf.Store(c.sane())
+	applyMemLimit(c)
 	debugCats.Store(c.DebugCats)
 	logf("boot", "config: %+v", c.sane())
 }
@@ -606,6 +613,7 @@ func (d *Daemon) memory(w http.ResponseWriter) {
 		for _, g := range s.segs {
 			n += len(g.data)
 		}
+		n += cap(s.segBuf)
 		s.mu.Unlock()
 		total += n
 		largest = append(largest, big{s.id, n})
@@ -614,7 +622,77 @@ func (d *Daemon) memory(w http.ResponseWriter) {
 	if len(largest) > 5 {
 		largest = largest[:5]
 	}
-	writeJSON(w, 200, map[string]any{"streams": len(streams), "ring_bytes": total, "heap_in_use_bytes": ms.HeapInuse, "mapped_bytes": ms.Sys, "released_bytes": ms.HeapReleased, "largest": largest})
+	writeJSON(w, 200, map[string]any{"streams": len(streams), "ring_bytes": total, "heap_in_use_bytes": ms.HeapInuse, "mapped_bytes": ms.Sys, "released_bytes": ms.HeapReleased, "limit_bytes": atomic.LoadInt64(&appliedLimit), "largest": largest})
+}
+
+// ── memory cap ──────────────────────────────────────────────────────────
+
+// memTotal: the machine's RAM in bytes, from /proc/meminfo (0 when unknown).
+func memTotal() int64 {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[0] == "MemTotal:" {
+			kb, _ := strconv.ParseInt(f[1], 10, 64)
+			return kb * 1024
+		}
+	}
+	return 0
+}
+
+// memLimit: the configured cap in bytes, or a quarter of RAM (at least 512 MB).
+func memLimit(c Config) int64 {
+	if c.MemLimitMB > 0 {
+		return int64(c.MemLimitMB) << 20
+	}
+	l := memTotal() / 4
+	if l < 512<<20 {
+		l = 512 << 20
+	}
+	return l
+}
+
+var appliedLimit int64
+
+// applyMemLimit hands the cap to the Go runtime when it changes.
+func applyMemLimit(c Config) {
+	if l := memLimit(c); l != atomic.LoadInt64(&appliedLimit) {
+		debug.SetMemoryLimit(l)
+		atomic.StoreInt64(&appliedLimit, l)
+		log.Printf("[mem] memory limit %d MB", l>>20)
+	}
+}
+
+// memGuard: every 5 s, past 1.5x the cap, trim every stream to its newest join
+// point and its playable HLS window, then return the memory to the OS. Viewers
+// keep playing; only the history a new viewer could start from is lost.
+func (d *Daemon) memGuard() {
+	for range time.Tick(5 * time.Second) {
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+		lim := atomic.LoadInt64(&appliedLimit)
+		if lim <= 0 || int64(ms.HeapInuse) < lim*3/2 {
+			continue
+		}
+		w := d.cfg().HlsWindow
+		for _, s := range d.all() {
+			s.mu.Lock()
+			for i := len(s.chunks) - 1; i > 0; i-- {
+				if s.chunks[i].key {
+					s.chunks = append([]*chunk(nil), s.chunks[i:]...)
+					break
+				}
+			}
+			if len(s.segs) > w {
+				s.segs = append([]*segment(nil), s.segs[len(s.segs)-w:]...)
+			}
+			s.mu.Unlock()
+		}
+		debug.FreeOSMemory()
+		log.Printf("[mem] heap %d MB over 1.5x the %d MB limit: buffers trimmed", ms.HeapInuse>>20, lim>>20)
+	}
 }
 
 // ── main ────────────────────────────────────────────────────────────────
@@ -660,6 +738,7 @@ func main() {
 		}
 	}
 	go d.reaper()
+	go d.memGuard()
 
 	cl := listenUnix(*sock)
 	cs := listenUnix(*ctl)
