@@ -2,6 +2,7 @@
 
 namespace XcVm\Cli\CronJobs;
 
+use XcVm\Core\Net\TcpInitialWindow;
 use XcVm\Cli\CommandInterface;
 use XcVm\Cli\Commands\FfmpegBuildsCommand;
 use XcVm\Cli\Commands\StartupCommand;
@@ -99,6 +100,15 @@ class RootSignalsCronJob implements CommandInterface {
 		AtomicFile::write(CONFIG_PATH . 'signals.last', (string) time(), 0644);
 
 		self::refreshModuleCrons();
+		// XC_DM v018: a larger TCP initial window on the default routes, kept
+		// there across reboots and DHCP renewals (Core\Net\TcpInitialWindow).
+		try {
+			foreach (TcpInitialWindow::apply(CONFIG_PATH) as $rRoute) {
+				echo 'TCP initial window set on: ' . $rRoute . "\n";
+			}
+		} catch (\Throwable $e) {
+			// Never let the route tweak stop the root jobs below.
+		}
 		$this->loadCron();
 
 		return 0;
