@@ -26,7 +26,7 @@ build() {  # name, list
 	while read -r f; do
 		local full="$T/$name/home/xc_vm/$f"
 		[ -f "$full" ] || { echo "missing in payload: $f" >&2; exit 1; }
-		case "$f" in bin/xc_fanout/xc_fanout|*.sh|service|update|console.php) chmod 755 "$full" ;; *) chmod 644 "$full" ;; esac
+		case "$f" in bin/network|bin/network.py) chmod 750 "$full" ;; bin/xc_fanout/xc_fanout|*.sh|service|update|console.php) chmod 755 "$full" ;; *) chmod 644 "$full" ;; esac
 		if [ "$name" = main ] && echo "$f" | grep -qE "$ROOT_RE"; then chown root:xc_vm "$full"; else chown xc_vm:xc_vm "$full"; fi
 		echo "home/xc_vm/$f" >> "$T/$name.files"
 	done < "$list"
