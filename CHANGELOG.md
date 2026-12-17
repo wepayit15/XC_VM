@@ -11,6 +11,18 @@ Versions are listed newest first.
 
 ---
 
+## Known-good baseline: v026 (2026-12-17)
+Confirmed by the operator on the live servers (MAIN, STREAM VPS 1, STREAM VPS DE): live channels, on-demand channels and movies all play at their best with v026, with fanout ON. Use this version as the reference to compare later versions against.
+
+| Measured 2026-12-17 (from the operator's PC) | Result |
+|---|---|
+| Zapping, always-on channels on STREAM VPS 1 | first picture 0.70–0.81 s (same as fanout off) |
+| Cold on-demand start (channel stopped) | first picture 1.2–2.1 s (one source with 10 s keyframes: about 9 s) |
+| Fanout daemon memory (open-1.1.4) | STREAM VPS 1 about 500 MB, DE about 250 MB, MAIN about 170 MB; stable |
+| Fanout run, about 3.5 h with about 80 viewers (78 on fanout) | no errors, no unexpected daemon restarts |
+
+Settings at this baseline: `fanout_enabled` 1, `client_prebuffer` 2, `seg_time` 10, `probesize_ondemand` 256000, MariaDB `max_connections` 300. Known source problems (not panel): channels 12, 13, 24, 25 slow or off-air, with fanout on and off.
+
 ## v026 (2026-12-17)
 **Fix: on-demand channels started slowly with fanout on**
 - **Cause:** since v008, every channel start with fanout on used an input probe of at least 10 MB / 10 s (a workaround for sources that crashed ffmpeg's `tee` output with "dimensions not set"). Measured on MAIN with the panel's exact command: first frame after a median **0.23 s** with the normal probe, against **4.3 s, worst 11 s**, with the 10 MB / 10 s floor. On-demand channels start on every first viewer, so they paid it every time. Live tests (cold start, first byte): channel 11 took 3.96 s with fanout on, against 1.03 s with it off.
