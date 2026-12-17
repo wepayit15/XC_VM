@@ -217,6 +217,7 @@ func (s *Stream) startIngest(dir string) (string, error) {
 	if s.ingest && s.sockPath != "" {
 		if _, err := os.Stat(s.sockPath); err == nil {
 			p := s.sockPath
+			s.stopAdoptLocked()
 			s.regAt, s.lastData = time.Now(), time.Time{}
 			s.chunks, s.cur, s.segs, s.segBuf = nil, nil, nil, s.segBuf[:0]
 			s.mu.Unlock()
@@ -267,6 +268,7 @@ func (s *Stream) readIngest(c net.Conn) {
 		s.ingConn.Close()
 	}
 	s.ingConn = c
+	s.stopAdoptLocked() // the encoder is back on the socket: no more reading from disk
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()

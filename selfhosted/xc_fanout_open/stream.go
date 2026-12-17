@@ -85,6 +85,8 @@ type Stream struct {
 	lastActive time.Time
 	running    bool
 	stop       chan struct{}
+	idle       bool          // no viewer for idle_buffer_grace_sec: buffers kept small
+	adoptStop  chan struct{} // set while the running encoder is read from disk (adopt.go)
 }
 
 func newStream(d *Daemon, id int) *Stream {
@@ -282,7 +284,7 @@ func (s *Stream) closeSegment(dur float64, cfg Config) {
 		s.segBuf = nil // one huge segment must not pin its buffer for good
 	}
 	// keep the window plus a few behind it for players still fetching them
-	if keep := cfg.HlsWindow + 4; len(s.segs) > keep {
+	if keep := s.hlsKeep(cfg); len(s.segs) > keep {
 		s.segs = append([]*segment(nil), s.segs[len(s.segs)-keep:]...)
 	}
 }
@@ -290,6 +292,12 @@ func (s *Stream) closeSegment(dur float64, cfg Config) {
 // trimRing drops whole GOPs older than the prebuffer ceiling (s.mu held).
 func (s *Stream) trimRing(now time.Time, cfg Config) {
 	limit := time.Duration(cfg.PrebufferMaxSec) * time.Second
+	if s.idle {
+		// Nobody watching: keep only a share of the prebuffer. The newest GOP
+		// always stays (only whole GOPs before the newest join point go), so a
+		// viewer who tunes in still starts at once.
+		limit = time.Duration(float64(limit) * cfg.IdleBufferRatio)
+	}
 	for {
 		// index of the second join point
 		next := -1
@@ -311,6 +319,15 @@ func (s *Stream) trimRing(now time.Time, cfg Config) {
 		}
 		s.chunks = append([]*chunk(nil), s.chunks[next:]...)
 	}
+}
+
+// hlsKeep: HLS segments held: the window plus a few for players still fetching
+// them; idle, a share of the window (at least 3, what a joining player asks for).
+func (s *Stream) hlsKeep(cfg Config) int {
+	if !s.idle {
+		return cfg.HlsWindow + 4
+	}
+	return maxInt(3, int(float64(cfg.HlsWindow)*cfg.IdleBufferRatio+0.5))
 }
 
 func (s *Stream) ringBytes() int {
@@ -396,6 +413,7 @@ func (s *Stream) playlist() (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lastActive = time.Now()
+	s.idle = false
 	n := len(s.segs)
 	if n == 0 || !s.hasDataLocked() {
 		return "", false
@@ -440,6 +458,7 @@ func (s *Stream) addViewer(v *viewer) {
 	s.mu.Lock()
 	s.viewers[v.uuid] = v
 	s.lastActive = time.Now()
+	s.idle = false
 	s.mu.Unlock()
 }
 

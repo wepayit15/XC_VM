@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.0.3"
+const version = "open-1.1.0"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
@@ -45,6 +45,12 @@ type Config struct {
 	DefaultPrebufferSec int     `json:"default_prebuffer_sec"`
 	DebugCats           string  `json:"debug_cats"`
 	IdleBufferRatio     float64 `json:"idle_buffer_ratio"`
+	// IdleBufferGraceSec: seconds without a viewer before a stream's buffers
+	// shrink to IdleBufferRatio of their size (0 = never shrink).
+	IdleBufferGraceSec int `json:"idle_buffer_grace_sec"`
+	// GCPercent: Go's GOGC (collect when the heap grows by this %). Lower keeps
+	// the heap tighter for a little more CPU. 0 = 50.
+	GCPercent int `json:"gc_percent"`
 	// MemLimitMB caps the daemon's memory (0 = a quarter of the machine's RAM).
 	// Go collects harder near it, and past 1.5x the guard drops buffers instead
 	// of letting the kernel's OOM killer take the whole service down.
@@ -52,7 +58,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	return Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, GraceSec: 10, WriteTimeoutSec: 15, ChunkBytes: 12032, MaxGopBytes: 10528000, SourceInsecure: true}
+	return Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, GraceSec: 10, WriteTimeoutSec: 15, ChunkBytes: 12032, MaxGopBytes: 10528000, SourceInsecure: true, IdleBufferRatio: 0.5, IdleBufferGraceSec: 30, GCPercent: 50}
 }
 
 func clamp(v, lo, hi int) int {
@@ -85,6 +91,20 @@ func (c Config) sane() Config {
 	if c.MaxGopBytes <= 0 {
 		c.MaxGopBytes = d.MaxGopBytes
 	}
+	if c.IdleBufferRatio <= 0 {
+		c.IdleBufferRatio = d.IdleBufferRatio
+	}
+	if c.IdleBufferRatio < 0.1 {
+		c.IdleBufferRatio = 0.1
+	}
+	if c.IdleBufferRatio > 1 {
+		c.IdleBufferRatio = 1
+	}
+	c.IdleBufferGraceSec = clamp(c.IdleBufferGraceSec, 0, 3600)
+	if c.GCPercent <= 0 {
+		c.GCPercent = d.GCPercent
+	}
+	c.GCPercent = clamp(c.GCPercent, 10, 400)
 	c.HlsTargetSec = clamp(c.HlsTargetSec, 1, 30)
 	c.HlsWindow = clamp(c.HlsWindow, 1, 20)
 	c.PrebufferMaxSec = clamp(maxInt(c.PrebufferMaxSec, c.HlsWindow*c.HlsTargetSec+c.HlsTargetSec), 2, 180)
@@ -111,6 +131,10 @@ type Daemon struct {
 	confMod  time.Time
 	ffmpeg   string
 	sockDir  string
+
+	statePath  string // registrations kept across a restart (adopt.go)
+	stateMu    sync.Mutex
+	streamsDir string // the panel's STREAMS_PATH: where encoders write their HLS
 }
 
 func (d *Daemon) cfg() Config { return d.conf.Load().(Config) }
@@ -120,7 +144,7 @@ func (d *Daemon) loadConfig() {
 	if err != nil || st.ModTime().Equal(d.confMod) {
 		if d.conf.Load() == nil {
 			d.conf.Store(defaults().sane())
-			applyMemLimit(defaults())
+			applyMemLimit(defaults().sane())
 		}
 		return
 	}
@@ -129,10 +153,11 @@ func (d *Daemon) loadConfig() {
 		_ = json.Unmarshal(b, &c)
 	}
 	d.confMod = st.ModTime()
-	d.conf.Store(c.sane())
+	c = c.sane()
+	d.conf.Store(c)
 	applyMemLimit(c)
 	debugCats.Store(c.DebugCats)
-	logf("boot", "config: %+v", c.sane())
+	logf("boot", "config: %+v", c)
 }
 
 func (d *Daemon) get(id int, create bool) *Stream {
@@ -170,6 +195,7 @@ func (d *Daemon) remove(id int) bool {
 	}
 	s.stopPuller()
 	s.mu.Lock()
+	s.stopAdoptLocked()
 	vs := make([]*viewer, 0, len(s.viewers))
 	for _, v := range s.viewers {
 		vs = append(vs, v)
@@ -199,10 +225,26 @@ func (d *Daemon) all() []*Stream {
 func (d *Daemon) reaper() {
 	for range time.Tick(time.Second) {
 		d.loadConfig()
-		grace := time.Duration(d.cfg().GraceSec) * time.Second
+		cfg := d.cfg()
+		grace := time.Duration(cfg.GraceSec) * time.Second
+		idleGrace := time.Duration(cfg.IdleBufferGraceSec) * time.Second
 		for _, s := range d.all() {
 			s.mu.Lock()
 			idle := !s.ingest && s.running && len(s.viewers) == 0 && time.Since(s.lastActive) > grace
+			// A fed stream nobody watches keeps smaller buffers (idle_buffer_*).
+			small := cfg.IdleBufferGraceSec > 0 && len(s.viewers) == 0 && time.Since(s.lastActive) > idleGrace
+			if small != s.idle {
+				s.idle = small
+				if small {
+					s.trimRing(time.Now(), cfg)
+					if keep := s.hlsKeep(cfg); len(s.segs) > keep {
+						s.segs = append([]*segment(nil), s.segs[len(s.segs)-keep:]...)
+					}
+					logf("buffer", "stream %d: no viewers for %ds, buffers reduced to %.0f%%", s.id, cfg.IdleBufferGraceSec, cfg.IdleBufferRatio*100)
+				} else {
+					logf("buffer", "stream %d: watched again, full buffers", s.id)
+				}
+			}
 			s.mu.Unlock()
 			if idle {
 				logf("reaper", "stream %d: idle, stopping puller", s.id)
@@ -448,6 +490,7 @@ func (d *Daemon) control(w http.ResponseWriter, r *http.Request) {
 				n++
 			}
 		}
+		d.saveState()
 		writeJSON(w, 200, map[string]int{"unregistered": n})
 	case strings.HasPrefix(p, "/streams/"):
 		d.ctlStream(w, r)
@@ -510,9 +553,11 @@ func (d *Daemon) ctlStream(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 400)
 			return
 		}
+		d.saveState()
 		w.WriteHeader(204)
 	case "DELETE":
 		d.remove(id)
+		d.saveState()
 		w.WriteHeader(204)
 	case "GET":
 		s := d.get(id, false)
@@ -560,6 +605,7 @@ func (d *Daemon) ctlIngest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	d.saveState()
 	writeJSON(w, 200, map[string]string{"socket": path})
 }
 
@@ -655,6 +701,7 @@ func memLimit(c Config) int64 {
 }
 
 var appliedLimit int64
+var appliedGC int64
 
 // applyMemLimit hands the cap to the Go runtime when it changes.
 func applyMemLimit(c Config) {
@@ -663,15 +710,32 @@ func applyMemLimit(c Config) {
 		atomic.StoreInt64(&appliedLimit, l)
 		log.Printf("[mem] memory limit %d MB", l>>20)
 	}
+	if g := int64(c.GCPercent); g > 0 && g != atomic.LoadInt64(&appliedGC) {
+		debug.SetGCPercent(int(g))
+		atomic.StoreInt64(&appliedGC, g)
+		log.Printf("[mem] GC target %d%%", g)
+	}
 }
 
 // memGuard: every 5 s, past 1.5x the cap, trim every stream to its newest join
 // point and its playable HLS window, then return the memory to the OS. Viewers
 // keep playing; only the history a new viewer could start from is lost.
+//
+// Every 60 s it also hands back to the OS heap that has sat unused (buffers of
+// streams that went idle), when that is more than 256 MB: Go would return it
+// on its own only slowly, and the RSS the panel shows would stay high.
 func (d *Daemon) memGuard() {
+	lastScavenge := time.Now()
 	for range time.Tick(5 * time.Second) {
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
+		if time.Since(lastScavenge) >= time.Minute {
+			lastScavenge = time.Now()
+			if idle := int64(ms.HeapIdle) - int64(ms.HeapReleased); idle > 256<<20 {
+				debug.FreeOSMemory()
+				logf("mem", "returned %d MB of unused heap to the OS", idle>>20)
+			}
+		}
 		lim := atomic.LoadInt64(&appliedLimit)
 		if lim <= 0 || int64(ms.HeapInuse) < lim*3/2 {
 			continue
@@ -713,6 +777,8 @@ func main() {
 	ff := flag.String("ffmpeg", "ffmpeg", "ffmpeg used to remux non-TS sources")
 	_ = flag.String("font", "", "accepted for run.sh; the message overlay is not implemented")
 	conf := flag.String("config", "", "config.json written by the panel (default: next to the binary)")
+	streams := flag.String("streams", "", "the panel's STREAMS_PATH, where encoders write their HLS (default: ../../content/streams from the binary)")
+	state := flag.String("state", "", "where registrations are kept across restarts (default: state.json next to the binary)")
 	ver := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *ver {
@@ -731,12 +797,23 @@ func main() {
 		d.confPath = filepath.Join(filepath.Dir(exe), "config.json")
 	}
 	d.loadConfig()
+	exe, _ := os.Executable()
+	exeDir := filepath.Dir(exe)
+	d.streamsDir = *streams
+	if d.streamsDir == "" {
+		d.streamsDir = filepath.Join(exeDir, "..", "..", "content", "streams")
+	}
+	d.statePath = *state
+	if d.statePath == "" {
+		d.statePath = filepath.Join(exeDir, "state.json")
+	}
 	// stale ingest sockets from a previous daemon
 	if old, _ := filepath.Glob(d.sockDir + "ingest_*.sock"); old != nil {
 		for _, f := range old {
 			os.Remove(f)
 		}
 	}
+	d.restoreState()
 	go d.reaper()
 	go d.memGuard()
 
@@ -755,6 +832,7 @@ func main() {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	<-sig
+	// The registrations stay in state.json for the next daemon to restore.
 	for _, s := range d.all() {
 		d.remove(s.id)
 	}
