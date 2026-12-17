@@ -2,6 +2,9 @@
 
 Build files for XC_DM (self-hosted XC_VM 2.7.4, Ubuntu 24.04). The code is on branch `xc_dm`.
 
+## GitHub Releases
+`versions.txt` lists each version with its commit on `main`. The workflow "XC_DM: publish releases" (Actions tab) turns every folder here into a GitHub Release (`xc_dm-vNNN`, notes from CHANGELOG.md, files attached). Attach the `.run` installer to the newest release by hand.
+
 ## How to use these files
 - **New server:** download the installer `.run` of the newest version from its GitHub Release (it is too large for git), check it against `vNNN/xc_vm-selfhosted-vNNN.run.sha256`, then `sudo bash xc_vm-selfhosted-vNNN.run`.
 - **Update a server:** apply each version's hotfix in order (for example v019, then v020, …): `tar xzf xc_vm-selfhosted-vNNN-hotfix-main.tar.gz -C / --no-overwrite-dir` on MAIN, the `-lb` file on each load balancer. A version with no `-lb` file changes nothing on load balancers. After a version that updates the fanout daemon (v021–v025): `pkill -u xc_vm -x xc_fanout` (it restarts in 2 s and keeps the channels running).
