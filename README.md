@@ -8,6 +8,9 @@ Build files for XC_DM (self-hosted XC_VM 2.7.4, Ubuntu 24.04). The code is on br
 - `xc_vm-selfhosted-vNNN.zip`: the build kit (patches, build scripts, open fanout daemon source, CHANGELOG).
 - Full details of every change: `CHANGELOG.md` on branch `main`.
 
+## v026 (known-good baseline)
+On-demand channels start fast with fanout on again: the long input probe is now used only by channels that actually need it (learned per channel). Confirmed by the operator: live, on-demand and movies all play best with this version, fanout on.
+
 ## v025
 Fanout daemon open-1.1.4: about 40% less RAM per watched channel (full HLS window only for channels HLS players use).
 
