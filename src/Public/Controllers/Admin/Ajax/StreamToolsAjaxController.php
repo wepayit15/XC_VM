@@ -73,6 +73,9 @@ class StreamToolsAjaxController extends BaseAjaxController {
 		global $db;
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
+		// XC_DM v028: Select2's first request (the box just opened, nothing typed) can arrive
+		// with no search at all; treat it as an empty search, which lists the first page.
+		RequestManager::update('search', (string) RequestManager::get('search', ''));
 		if (RequestManager::has('search')) {
 			$rPage = max(1, intval(RequestManager::get('page', 1)));
 			$db->query('SELECT COUNT(`id`) AS `count` FROM `streams_series` WHERE `title` LIKE ?;', '%' . RequestManager::get('search') . '%');
@@ -95,6 +98,9 @@ class StreamToolsAjaxController extends BaseAjaxController {
 		global $db;
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
+		// XC_DM v028: Select2's first request (the box just opened, nothing typed) can arrive
+		// with no search at all; treat it as an empty search, which lists the first page.
+		RequestManager::update('search', (string) RequestManager::get('search', ''));
 		if (RequestManager::has('search')) {
 			$rPage = max(1, intval(RequestManager::get('page', 1)));
 			$db->query('SELECT COUNT(`id`) AS `id` FROM `streams` WHERE `stream_display_name` LIKE ?;', '%' . RequestManager::get('search') . '%');
@@ -117,6 +123,9 @@ class StreamToolsAjaxController extends BaseAjaxController {
 		global $db;
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
+		// XC_DM v028: Select2's first request (the box just opened, nothing typed) can arrive
+		// with no search at all; treat it as an empty search, which lists the first page.
+		RequestManager::update('search', (string) RequestManager::get('search', ''));
 		if (RequestManager::has('search')) {
 			$rPage = max(1, intval(RequestManager::get('page', 1)));
 			$db->query('SELECT COUNT(`id`) AS `id` FROM `streams` WHERE (`stream_display_name` LIKE ? OR `id` LIKE ?) AND `type` = 1;', '%' . RequestManager::get('search') . '%', RequestManager::get('search') . '%');
@@ -139,6 +148,9 @@ class StreamToolsAjaxController extends BaseAjaxController {
 		global $db;
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
+		// XC_DM v028: Select2's first request (the box just opened, nothing typed) can arrive
+		// with no search at all; treat it as an empty search, which lists the first page.
+		RequestManager::update('search', (string) RequestManager::get('search', ''));
 		if (RequestManager::has('search')) {
 			$rPage = max(1, intval(RequestManager::get('page', 1)));
 			$db->query("SELECT COUNT(`stream_id`) AS `stream_id` FROM `providers_streams` WHERE `type` = 'live' AND (`stream_display_name` LIKE ? OR `stream_id` LIKE ?);", '%' . RequestManager::get('search') . '%', RequestManager::get('search') . '%');

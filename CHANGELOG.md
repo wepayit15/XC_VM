@@ -11,6 +11,14 @@ Versions are listed newest first.
 
 ---
 
+## v028 (2026-12-17)
+**Fix: search dropdowns were still empty when opened (v027 fixed typed searches only)**
+- **Seen in Firefox's Network tab:** opening the Reseller box sends a request whose only parameter is `action=reguserlist`, with no `search` and no `page`. The panel lists names only when a `search` is present, so it answered "0 users" (a 42-byte reply), while typed searches (`search=ma`) worked. The original XC_VM behaves the same.
+- **Now:** a request with no search counts as an empty one, so opening the box lists the first page (up to 100 names; typing still narrows it). Applied to all 9 dropdown searches with the same check:
+  - admin: reseller/owner filter, line/MAG/Enigma search, series, streams, adaptive-profile, title-sync and EPG searches;
+  - reseller panel: line search and channel search.
+- Tested: a request with only `action` now lists the users; empty and typed searches are unchanged; a name that matches nothing returns nothing.
+
 ## v027 (2026-12-17)
 **Fix: search dropdowns showed "No results found"**
 - **Seen:** the admin MAG Devices **Reseller** filter listed nobody, even though 4 resellers exist and own the devices listed.

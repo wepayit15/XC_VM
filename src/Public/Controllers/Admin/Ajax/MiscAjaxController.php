@@ -67,6 +67,9 @@ class MiscAjaxController extends BaseAjaxController {
 		global $db;
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
+		// XC_DM v028: Select2's first request (the box just opened, nothing typed) can arrive
+		// with no search at all; treat it as an empty search, which lists the first page.
+		RequestManager::update('search', (string) RequestManager::get('search', ''));
 		if (RequestManager::has('search')) {
 			$rPage = max(1, intval(RequestManager::get('page', 1)));
 			$db->query('SELECT COUNT(`id`) AS `id` FROM `users` WHERE `username` LIKE ?;', '%' . RequestManager::get('search') . '%');
@@ -94,6 +97,9 @@ class MiscAjaxController extends BaseAjaxController {
 		global $db;
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
+		// XC_DM v028: Select2's first request (the box just opened, nothing typed) can arrive
+		// with no search at all; treat it as an empty search, which lists the first page.
+		RequestManager::update('search', (string) RequestManager::get('search', ''));
 		if (RequestManager::has('search')) {
 			$rPage = max(1, intval(RequestManager::get('page', 1)));
 			$db->query('SELECT COUNT(`id`) AS `id` FROM `lines` WHERE `username` LIKE ? AND `is_e2` = 0 AND `is_mag` = 0;', RequestManager::get('search') . '%');
