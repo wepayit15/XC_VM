@@ -1,0 +1,85 @@
+# XC_DM: publish each version as a GitHub Release, like Vateron's 2.7.x releases.
+#
+# Run by hand: Actions -> "XC_DM: publish releases" -> Run workflow.
+# For every version folder vNNN on branch `releases` (listed in releases/versions.txt
+# with the commit of that version on `main`), it creates the release `xc_dm-vNNN`
+# (the tag is created on that commit), with:
+#   - notes: the "## vNNN" section of CHANGELOG.md (on `main`)
+#   - files: everything in the folder (hotfixes, build kit, checksums)
+# A release that already exists is left as it is (its files are only added if
+# missing), so running it again is safe. The newest version is marked "Latest".
+#
+# The installer (.run, about 224 MB) is not in git: attach it to the newest release
+# by hand (Edit release -> drag the file in).
+#
+# Releases created here use the workflow's own token, so they do not start other
+# workflows (Vateron's build-release / build_pre-release stay idle).
+name: "XC_DM: publish releases"
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Only this version (for example v026); empty = all"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get CHANGELOG (main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: code
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - name: Get release files (releases)
+        uses: actions/checkout@v4
+        with:
+          ref: releases
+          path: rel
+
+      - name: Create the releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          test -f rel/versions.txt || { echo "rel/versions.txt is missing"; exit 1; }
+          newest=$(grep -E '^v[0-9]+ ' rel/versions.txt | sort -V | tail -1 | cut -d' ' -f1)
+          while read -r ver commit; do
+            case "$ver" in v[0-9]*) ;; *) continue ;; esac
+            [ -n "$ONLY" ] && [ "$ONLY" != "$ver" ] && continue
+            dir="rel/$ver"
+            [ -d "$dir" ] || { echo "skip $ver: no folder"; continue; }
+            tag="xc_dm-$ver"
+            # Notes: this version's section of the CHANGELOG (up to the next "## " heading).
+            awk -v v="## $ver " 'index($0, v) == 1 {on=1; next} on && /^## / {exit} on {print}' code/CHANGELOG.md > notes.md
+            [ -s notes.md ] || echo "See CHANGELOG.md on branch main." > notes.md
+            {
+              echo
+              echo "---"
+              echo "**Install (new server):** download \`xc_vm-selfhosted-$ver.run\` (attached when available), check it with the \`.run.sha256\` file, then \`sudo bash xc_vm-selfhosted-$ver.run\`."
+              echo
+              echo "**Update an existing server:** \`tar xzf xc_vm-selfhosted-$ver-hotfix-main.tar.gz -C / --no-overwrite-dir\` on MAIN, the \`-lb\` file on each load balancer, applying versions in order."
+              echo
+              echo "AGPL-3.0. Based on XC_VM by Vateron Media (attribution kept, section 7b)."
+            } >> notes.md
+            mapfile -t files < <(find "$dir" -maxdepth 1 -type f | sort)
+            if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then
+              echo "$tag exists: adding any missing files"
+              gh release upload "$tag" "${files[@]}" -R "$REPO" 2>&1 | grep -v "already exists" || true
+            else
+              latest=false; [ "$ver" = "$newest" ] && latest=true
+              gh release create "$tag" "${files[@]}" -R "$REPO" \
+                --target "$commit" --title "XC_DM $ver" --notes-file notes.md --latest=$latest
+              echo "created $tag on $commit (latest=$latest)"
+            fi
+          done < rel/versions.txt
