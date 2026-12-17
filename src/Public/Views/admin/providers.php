@@ -21,6 +21,7 @@ endif;
 ?>
 
 <?php $rCanProbe = Authorization::check('adv', 'add_stream') || Authorization::check('adv', 'edit_stream'); ?>
+<?php $rCanAdd = Authorization::check('adv', 'add_stream'); ?>
 
 <div class="card">
     <div class="card-header">
@@ -55,6 +56,14 @@ endif;
                     $rConnCls = $rMax > 0 ? ($rMax * 0.75 < $rActive ? 'danger' : ($rMax * 0.5 < $rActive ? 'warning' : 'success')) : 'success';
                     $rExp = $rData['exp_date'] ?? 0;
                     $rPreviewAttrs = 'data-id="' . (int) $rProvider['id'] . '" data-name="' . htmlspecialchars((string) $rProvider['name'], ENT_QUOTES) . '" data-updated="' . htmlspecialchars($rProvider['last_changed'] ? date('Y-m-d H:i', (int) $rProvider['last_changed']) : $language::get('never'), ENT_QUOTES) . '"';
+                    // XC_DM: the stream URL parts the modal's Import and Copy URL need, built
+                    // as provider.php builds them; only for an admin who may add streams.
+                    if ($rCanAdd) {
+                        $rPreviewAttrs .= ' data-base="' . htmlspecialchars(($rProvider['ssl'] ? 'https' : 'http') . '://' . $rProvider['ip'] . ':' . $rProvider['port'], ENT_QUOTES) . '"'
+                            . ' data-user="' . htmlspecialchars((string) $rProvider['username'], ENT_QUOTES) . '"'
+                            . ' data-pass="' . htmlspecialchars((string) $rProvider['password'], ENT_QUOTES) . '"'
+                            . ' data-ext="' . ($rProvider['hls'] ? '.m3u8' : ($rProvider['legacy'] ? '.ts' : '')) . '"';
+                    }
                     ?>
                     <tr>
                         <td></td>
@@ -104,7 +113,7 @@ endif;
                             <th><?= $language::get('stream_name'); ?></th>
                             <th><?= $language::get('category'); ?></th>
                             <th><?= $language::get('epg'); ?></th>
-                            <?php if ($rCanProbe): ?><th><?= $language::get('actions'); ?></th><?php endif; ?>
+                            <?php if ($rCanProbe || $rCanAdd): ?><th><?= $language::get('actions'); ?></th><?php endif; ?>
                         </tr></thead>
                         <tbody></tbody>
                     </table>
@@ -156,6 +165,7 @@ LayoutRenderer::renderFooter('admin');
         var modalElement = document.getElementById('provider-channels-modal');
         var preview = null;
         var providerId = null;
+        var providerUrl = { base: '', user: '', pass: '', ext: '' };
         var activeRequest = null;
         var requestSequence = 0;
         var sourceRequest = null;
@@ -201,6 +211,7 @@ LayoutRenderer::renderFooter('admin');
             sourceSequence++;
             if (sourceRequest) { sourceRequest.abort(); sourceRequest = null; }
             providerId = this.getAttribute('data-id');
+            providerUrl = { base: this.getAttribute('data-base') || '', user: this.getAttribute('data-user') || '', pass: this.getAttribute('data-pass') || '', ext: this.getAttribute('data-ext') || '' };
             document.getElementById('provider-channels-name').textContent = this.getAttribute('data-name');
             document.getElementById('provider-channels-updated').textContent = this.getAttribute('data-updated');
             bootstrap.Modal.getOrCreateInstance(modalElement).show();
@@ -222,15 +233,40 @@ LayoutRenderer::renderFooter('admin');
                             return type === 'display' ? textRenderer.display(label) : label;
                         } },
                         { data: 'channel_id', render: textRenderer, defaultContent: '' }
-                        <?php if ($rCanProbe): ?>,
-                        { data: 'stream_id', orderable: false, searchable: false, render: function(value, type) {
+                        <?php if ($rCanProbe || $rCanAdd): ?>,
+                        { data: 'stream_id', orderable: false, searchable: false, className: 'text-nowrap', render: function(value, type, row) {
                             var id = Number(value);
                             if (type !== 'display' || !Number.isInteger(id) || id <= 0) { return ''; }
-                            return '<button type="button" class="btn btn-sm btn-label-info text-wrap js-provider-source" data-id="' + id + '">' + textRenderer.display(<?= json_encode($language::get('scan_source')); ?>) + '</button>';
+                            var out = '';
+                            <?php if ($rCanAdd): ?>
+                            // Import (Add Stream, filled in) and Copy URL, as on the provider's edit page.
+                            if (providerUrl.base) {
+                                var url = providerUrl.base + '/live/' + providerUrl.user + '/' + providerUrl.pass + '/' + id + providerUrl.ext;
+                                var addHref = 'stream?title=' + encodeURIComponent(row.stream_display_name || '') + '&url=' + encodeURIComponent(url) + '&icon=' + encodeURIComponent(row.stream_icon || '');
+                                out += '<a href="' + textRenderer.display(addHref) + '" class="btn btn-sm btn-icon btn-label-primary me-1" title="' + textRenderer.display('Import') + '"><i class="icon-base ti tabler-plus"></i></a>'
+                                    + '<button type="button" class="btn btn-sm btn-icon btn-label-secondary me-1 js-provider-copy" data-url="' + textRenderer.display(url) + '" title="Copy URL"><i class="icon-base ti tabler-clipboard"></i></button>';
+                            }
+                            <?php endif; ?>
+                            <?php if ($rCanProbe): ?>
+                            out += '<button type="button" class="btn btn-sm btn-label-info text-wrap js-provider-source" data-id="' + id + '">' + textRenderer.display(<?= json_encode($language::get('scan_source')); ?>) + '</button>';
+                            <?php endif; ?>
+                            return out;
                         } }
                         <?php endif; ?>
                     ]
                 });
+            }
+        });
+        jQuery('#provider-channels-table tbody').on('click', '.js-provider-copy', function() {
+            var url = this.getAttribute('data-url') || '';
+            var done = function() { if (typeof xcToast === 'function') { xcToast('URL copied', 'success'); } };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(url).then(done);
+            } else {
+                var t = document.createElement('textarea');
+                t.value = url; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+                document.body.appendChild(t); t.select(); document.execCommand('copy'); document.body.removeChild(t);
+                done();
             }
         });
         jQuery('#provider-channels-table tbody').on('click', '.js-provider-source', function() {

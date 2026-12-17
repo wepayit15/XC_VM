@@ -11,6 +11,13 @@ Versions are listed newest first.
 
 ---
 
+## v033 (2026-12-17)
+**Provider Streams window: Import and Copy URL.**
+- The Provider Streams window opened from the providers list (the streams count, or the list button) showed only "scan source". Each row now also has **Import** (opens Add Stream with the name, source URL and logo filled in) and **Copy URL**, as the provider's edit page already had. The URL is built the same way (scheme, host, port, the provider's login, the HLS or TS extension). Shown to admins with the add-stream permission only. Copy works on a plain-HTTP panel too (a fallback when the browser's clipboard API is unavailable).
+- **Changed files:** `Public/Views/admin/providers.php`, `Core/Config/ConstantsInitializer.php`.
+
+---
+
 ## v032 (2026-12-17)
 **Cluster fixes found on STREAM VPS DE in mode 2.**
 - **Ended viewers no longer pile up in the agent** (`xc_agent` open-0.2.1). A viewer's record that has ended is dropped from the agent's registry 5 minutes after it ended, matching MAIN's own rule (cron:users deletes an ended row after 300 s and tells the node nothing). Before, they stayed for good: DE held 572 records for 128 open viewers. Open records and records re-opened within the 5 minutes are kept. Test: `TestPruneDropsEndedAfterKeep`.
