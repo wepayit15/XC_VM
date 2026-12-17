@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.1.0"
+const version = "open-1.1.1"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
@@ -51,6 +51,10 @@ type Config struct {
 	// GCPercent: Go's GOGC (collect when the heap grows by this %). Lower keeps
 	// the heap tighter for a little more CPU. 0 = 50.
 	GCPercent int `json:"gc_percent"`
+	// JoinMinSec: a viewer with no prebuffer asked starts at the newest keyframe
+	// that leaves at least this many seconds of video to send at once (0 = the
+	// newest keyframe, as before 1.1.1).
+	JoinMinSec float64 `json:"join_min_sec"`
 	// MemLimitMB caps the daemon's memory (0 = a quarter of the machine's RAM).
 	// Go collects harder near it, and past 1.5x the guard drops buffers instead
 	// of letting the kernel's OOM killer take the whole service down.
@@ -58,7 +62,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	return Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, GraceSec: 10, WriteTimeoutSec: 15, ChunkBytes: 12032, MaxGopBytes: 10528000, SourceInsecure: true, IdleBufferRatio: 0.5, IdleBufferGraceSec: 30, GCPercent: 50}
+	return Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, GraceSec: 10, WriteTimeoutSec: 15, ChunkBytes: 12032, MaxGopBytes: 10528000, SourceInsecure: true, IdleBufferRatio: 0.5, IdleBufferGraceSec: 30, GCPercent: 50, JoinMinSec: 4}
 }
 
 func clamp(v, lo, hi int) int {
@@ -105,6 +109,12 @@ func (c Config) sane() Config {
 		c.GCPercent = d.GCPercent
 	}
 	c.GCPercent = clamp(c.GCPercent, 10, 400)
+	if c.JoinMinSec < 0 {
+		c.JoinMinSec = 0
+	}
+	if c.JoinMinSec > 30 {
+		c.JoinMinSec = 30
+	}
 	c.HlsTargetSec = clamp(c.HlsTargetSec, 1, 30)
 	c.HlsWindow = clamp(c.HlsWindow, 1, 20)
 	c.PrebufferMaxSec = clamp(maxInt(c.PrebufferMaxSec, c.HlsWindow*c.HlsTargetSec+c.HlsTargetSec), 2, 180)
