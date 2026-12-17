@@ -18,7 +18,7 @@ var opRe = regexp.MustCompile(`^[a-z_]{1,32}$`)
 // mainOps the node's PHP may send through the agent (AgentClient::main).
 var mainOps = map[string]bool{
 	"queue_claim": true, "queue_enqueue": true, "queue_update": true, "recording_complete": true,
-	"rtmp_auth": true, "vod_analysis": true, "artefact": true,
+	"rtmp_auth": true, "conn_admit": true, "vod_analysis": true, "artefact": true,
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -41,6 +41,11 @@ func (a *Agent) serveLocal() {
 	mux.HandleFunc("/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, a.Status())
 	})
+	mux.HandleFunc("/v1/conn/", func(w http.ResponseWriter, r *http.Request) {
+		a.Reg.Handle(w, r)
+	})
+	mux.HandleFunc("/v1/nonce", func(w http.ResponseWriter, r *http.Request) { a.DP.Nonce(w, r) })
+	mux.HandleFunc("/v1/file_digest", func(w http.ResponseWriter, r *http.Request) { a.DP.FileDigest(w, r) })
 	mux.HandleFunc("/v1/main/", func(w http.ResponseWriter, r *http.Request) {
 		op := strings.TrimPrefix(r.URL.Path, "/v1/main/")
 		if r.Method != "POST" || !opRe.MatchString(op) || !mainOps[op] {
@@ -83,6 +88,9 @@ func (a *Agent) Status() map[string]any {
 		"main_skew_ms": a.C.OffsetMs(), "main_url": a.C.Good()}
 	if a.Out != nil {
 		out["lanes"] = a.Out.Status()
+	}
+	if a.DP != nil {
+		out["relay"] = a.DP.Status()
 	}
 	if !a.lastOK.IsZero() {
 		out["last_heartbeat_ms"] = a.lastOK.UnixMilli()

@@ -203,6 +203,8 @@ type Agent struct {
 	hb      time.Duration
 	Out     *Outbox
 	Rep     *Replica
+	Reg     *Registry
+	DP      *DataPlane
 	helloed atomic.Bool
 }
 
@@ -317,6 +319,9 @@ func (a *Agent) adopt(doc map[string]any) {
 	}
 	newFlows := a.S.Flows
 	a.S.mu.Unlock()
+	if a.Reg != nil {
+		a.Reg.Policy(doc["offline_admission"])
+	}
 	_ = a.S.Save()
 	if a.Rep != nil && oldFlows != newFlows {
 		a.Rep.FlowsChanged(oldFlows, newFlows)
@@ -336,7 +341,7 @@ func contains(l []string, s string) bool {
 // writeFlows is config/cluster/flows.json: what PHP's NodeFlows reads.
 func (a *Agent) writeFlows() {
 	a.S.mu.Lock()
-	doc, _ := json.Marshal(map[string]any{"mode": a.S.Mode, "flows": a.S.Flows, "state": a.S.NodeState, "features": Features,
+	doc, _ := json.Marshal(map[string]any{"mode": a.S.Mode, "flows": a.S.Flows, "state": a.S.NodeState, "features": a.featuresLocked(),
 		"node_uuid": a.S.NodeUUID, "server_id": a.S.ServerID, "agent_version": Version, "at": time.Now().Unix()})
 	a.S.mu.Unlock()
 	_ = WriteAtomic(a.Dir+"flows.json", doc, 0o640)
@@ -436,7 +441,7 @@ func (a *Agent) rekey() error {
 
 func (a *Agent) hello() error {
 	p := a.identity()
-	p["features"] = Features
+	p["features"] = a.features()
 	p["arch"] = archName()
 	a.S.mu.Lock()
 	p["policy_ver"] = a.S.PolicyVer
@@ -472,14 +477,35 @@ func (a *Agent) heartbeat() error {
 	ver := a.S.PolicyVer
 	a.S.mu.Unlock()
 	p := map[string]any{"local_ms": time.Now().UnixMilli(), "policy_ver": ver, "telemetry": a.Sampler.Sample(), "root_ready": rootReady(a.S.NodeUUID)}
+	if a.Reg != nil && a.flowOn(FlowConnections) {
+		p["conn_digest"] = a.Reg.DigestNow()
+	}
+	if b, err := os.ReadFile(a.Dir + "audit.json"); err == nil && len(b) < 64<<10 {
+		var au map[string]any
+		if json.Unmarshal(b, &au) == nil {
+			p["audit"] = au
+		}
+	}
+	if a.Out != nil {
+		lanes := map[string]any{}
+		for _, l := range a.Out.Status() {
+			m := l.(map[string]any)
+			lanes[m["name"].(string)] = m
+		}
+		p["lanes"] = lanes
+	}
 	doc, err := a.Call("heartbeat", p, 15*time.Second)
 	if err != nil {
 		return err
 	}
 	pv, _ := num(doc["policy_ver"])
+	if doc["want_conn_snapshot"] == true && a.Reg != nil {
+		go a.Reg.Snapshot()
+	}
 	a.adopt(doc)
 	a.touchReached()
 	a.lastOK = time.Now()
+	a.writeLeaseState()
 	if pv > ver {
 		return a.hello()
 	}
@@ -498,6 +524,11 @@ func rootReady(node string) bool {
 func (a *Agent) Run() int {
 	a.Out = NewOutbox(a)
 	a.Rep = NewReplica(a)
+	a.Reg = NewRegistry(a)
+	a.DP = NewDataPlane(a)
+	go a.DP.Serve()
+	time.Sleep(300 * time.Millisecond)
+	go a.Reg.Run()
 	go a.Rep.Run()
 	go a.serveLocal()
 	go a.Out.Run()
@@ -568,4 +599,34 @@ func (a *Agent) Run() int {
 func jitter(d time.Duration) time.Duration {
 	b := cc.Rand(1)
 	return d + time.Duration(int64(b[0])*int64(d)/1024)
+}
+
+// features: what this agent does, `relay` only while its proxy holds the port.
+func (a *Agent) features() []string {
+	a.S.mu.Lock()
+	defer a.S.mu.Unlock()
+	return a.featuresLocked()
+}
+
+func (a *Agent) featuresLocked() []string {
+	out := append([]string{}, Features...)
+	if a.DP != nil && a.DP.Status()["bound"] == true {
+		out = append(out, "relay")
+	}
+	return out
+}
+
+// writeLeaseState is config/cluster/lease_state.json: the lease held and
+// MAIN's clock as the agent last vouched for it (NodeLease).
+func (a *Agent) writeLeaseState() {
+	a.S.mu.Lock()
+	var exp int64
+	if a.S.Lease != nil {
+		exp = a.S.Lease.Exp
+	}
+	gen := a.S.Gen
+	a.S.mu.Unlock()
+	now := time.Now().UnixMilli()
+	b, _ := json.Marshal(map[string]any{"exp": exp, "gen": gen, "anchor_ms": a.C.NowMs(), "wrote_at_ms": now})
+	_ = WriteAtomic(a.Dir+"lease_state.json", b, 0o640)
 }

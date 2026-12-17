@@ -142,6 +142,28 @@ func restrictive(t string) bool {
 }
 
 func (a *Agent) run(c command, docTxt, sigTxt string) (bool, string) {
+	switch c.Type {
+	case "conn.close":
+		u, _ := c.Args["uuid"].(string)
+		if !validConnUUID(u) {
+			return false, "bad uuid"
+		}
+		a.Reg.Close(u, c.Args["remove"] == true)
+		return true, `{"result":true}`
+	case "conn.drop":
+		u, _ := c.Args["uuid"].(string)
+		if validConnUUID(u) && a.Reg != nil {
+			ok, err := a.Reg.DropFanout(u)
+			if err == nil {
+				if ok {
+					return true, `{"result":true}`
+				}
+				return true, `{"result":false,"why":"not connected here"}`
+			}
+		}
+	case "conn.drop_line":
+		return a.Reg.DropLine(intv(c.Args["line_id"]))
+	}
 	if execTypes[c.Type] {
 		return a.exec(docTxt, sigTxt, c.Type == "node.root")
 	}

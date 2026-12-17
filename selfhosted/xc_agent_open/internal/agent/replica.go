@@ -597,6 +597,9 @@ func (r *Replica) takeStreams(doc map[string]any) (int, error) {
 		if err := WriteAtomic(base+".json", js, 0o600); err != nil {
 			return n, err
 		}
+		if r.a.DP != nil {
+			r.a.DP.FromRecord(strconv.FormatInt(x.e.ID, 10), x.d.Data)
+		}
 		n++
 	}
 	if rm, ok := doc["removed"].([]any); ok {
@@ -605,6 +608,9 @@ func (r *Replica) takeStreams(doc map[string]any) (int, error) {
 				base := r.streamsDir() + strconv.FormatInt(id, 10)
 				_ = removeIfExists(base + ".json")
 				_ = removeIfExists(base + ".rep")
+				if r.a.DP != nil {
+					r.a.DP.Removed(strconv.FormatInt(id, 10))
+				}
 				n++
 			}
 		}
@@ -625,7 +631,13 @@ func (r *Replica) syncStreams() error {
 		return r.walk(true)
 	}
 	for i := 0; i < 50; i++ {
-		doc, err := r.a.Call("streams", map[string]any{"since": since}, 60*time.Second)
+		ask := map[string]any{"since": since}
+		if r.a.DP != nil {
+			if t := r.a.DP.Ask(); t != nil {
+				ask["tickets"] = t
+			}
+		}
+		doc, err := r.a.Call("streams", ask, 60*time.Second)
 		if err != nil {
 			return err
 		}
@@ -652,7 +664,11 @@ func (r *Replica) syncStreams() error {
 			r.mu.Unlock()
 			r.writeCursor(ver)
 		}
-		if doc["more"] != true {
+		pages := false
+		if t, ok := doc["tickets"].(map[string]any); ok && r.a.DP != nil {
+			pages = r.a.DP.Refresh(t)
+		}
+		if doc["more"] != true && !pages {
 			break
 		}
 	}

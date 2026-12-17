@@ -25,6 +25,7 @@ const maxBatchEvents = 500
 const maxBatchBytes = 2 << 20
 
 type lane struct {
+	wake     chan struct{}
 	name     string
 	pace     time.Duration
 	mu       sync.Mutex
@@ -50,7 +51,7 @@ type laneState struct {
 
 func NewOutbox(a *Agent) *Outbox {
 	o := &Outbox{a: a, dir: a.Dir + "outbox/", spool: a.Dir + "spool/", wake: make(chan struct{}, 1),
-		lanes: map[string]*lane{"p0": {name: "p0", pace: 200 * time.Millisecond, cursor: -1}, "p1": {name: "p1", pace: 2 * time.Second, cursor: -1}}}
+		lanes: map[string]*lane{"p0": {name: "p0", pace: 200 * time.Millisecond, cursor: -1, wake: make(chan struct{}, 1)}, "p1": {name: "p1", pace: 2 * time.Second, cursor: -1, wake: make(chan struct{}, 1)}}}
 	var st laneState
 	if b, err := os.ReadFile(o.dir + "lanes.json"); err == nil && json.Unmarshal(b, &st) == nil {
 		for k, v := range st.Next {
@@ -265,7 +266,10 @@ func (o *Outbox) Run() {
 						back = l.pace
 					}
 				}
-				time.Sleep(back)
+				select {
+				case <-time.After(back):
+				case <-l.wake:
+				}
 			}
 		}(l)
 	}
@@ -300,3 +304,11 @@ func (o *Outbox) Status() []any {
 }
 
 var _ = filepath.Join
+
+// Kick wakes the P0 lane (a registry event was spooled).
+func (o *Outbox) Kick() {
+	select {
+	case o.lanes["p0"].wake <- struct{}{}:
+	default:
+	}
+}
