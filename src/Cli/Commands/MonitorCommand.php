@@ -511,6 +511,11 @@ class MonitorCommand implements CommandInterface {
 					if (($rParentID == 0)) {
 						StreamProcess::streamLog($rStreamID, SERVER_ID, 'STREAM_START_FAIL', $rCurrentSource);
 					}
+					// XC_DM v026: a fanout (tee) start that failed for want of a
+					// picture size gets the long probe from the next start on.
+					if (StreamProcess::learnTeeProbe((int) $rStreamID)) {
+						echo "Fanout start needs a longer probe: next start uses 10 MB / 10 s\n";
+					}
 					if (((0 < $rPID) && ProcessManager::isStreamRunning($rPID, $rStreamID))) {
 						shell_exec('kill -9 ' . intval($rPID));
 					}

@@ -11,6 +11,12 @@ Versions are listed newest first.
 
 ---
 
+## v026 (2026-12-17)
+**Fix: on-demand channels started slowly with fanout on**
+- **Cause:** since v008, every channel start with fanout on used an input probe of at least 10 MB / 10 s (a workaround for sources that crashed ffmpeg's `tee` output with "dimensions not set"). Measured on MAIN with the panel's exact command: first frame after a median **0.23 s** with the normal probe, against **4.3 s, worst 11 s**, with the 10 MB / 10 s floor. On-demand channels start on every first viewer, so they paid it every time. Live tests (cold start, first byte): channel 11 took 3.96 s with fanout on, against 1.03 s with it off.
+- **Now:** every channel starts with its normal probe. Only a channel whose start actually failed with that `tee` error gets the long probe, from its next start on. The panel learns this per channel: a marker `tmp/tee_probe_<id>`, plus an "FFMPEG Error" entry in the stream log, valid for 7 days. On the source tested, the normal probe started cleanly 10 times out of 10.
+- **Noticed while testing (not changed):** some on-demand sources are slow or down by themselves, with fanout off too. NET TV B (24) took 17 s; NET TV HVEC (25) and TVM + B (13) went off-air after 20 s.
+
 ## v025 (2026-12-17)
 **Fanout daemon open-1.1.4: about 40% less RAM per watched channel**
 - **Why:** monitoring found that each watched channel held about 170 s of video in RAM: the 70 s buffer that new viewers join from, plus a full HLS window of 10 segments. The HLS segments copy the same video again. On STREAM VPS DE, one FHD channel (CANALE 5) used 167 MB. At the planned 500 watched channels per LB, that would be about 80 GB.

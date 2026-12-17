@@ -694,6 +694,39 @@ class StreamProcess {
 	 * @param string $rIngestSock Daemon ingest socket (from FanoutClient::registerIngest()).
 	 * @return string The `-f tee …` output fragment.
 	 */
+	/** Marker file: this stream's tee start failed for want of a longer probe. */
+	public const TEE_PROBE_MARK = 'tee_probe_';
+
+	/** How long a learned long-probe marker holds before the fast start is tried again. */
+	private const TEE_PROBE_TTL = 604800;
+
+	/** Whether this stream's fanout (tee) start needs the 10 MB / 10 s probe. */
+	public static function needsTeeProbe(int $rStreamID): bool {
+		$rMark = TMP_PATH . self::TEE_PROBE_MARK . $rStreamID;
+		$rMtime = @filemtime($rMark);
+		return $rMtime !== false && time() - $rMtime < self::TEE_PROBE_TTL;
+	}
+
+	/**
+	 * After a failed start: when ffmpeg's error log shows the tee muxer refused
+	 * video without a picture size, remember that this stream needs the long
+	 * probe, so the next start (the monitor retries) uses it.
+	 *
+	 * @return bool True when the marker was written now.
+	 */
+	public static function learnTeeProbe(int $rStreamID): bool {
+		if (self::needsTeeProbe($rStreamID)) {
+			return false;
+		}
+		$rErrors = (string) @file_get_contents(STREAMS_PATH . $rStreamID . '.errors', false, null, max(0, (int) @filesize(STREAMS_PATH . $rStreamID . '.errors') - 8192));
+		if (stripos($rErrors, 'dimensions not set') === false) {
+			return false;
+		}
+		@file_put_contents(TMP_PATH . self::TEE_PROBE_MARK . $rStreamID, (string) time());
+		self::streamLog($rStreamID, SERVER_ID, 'FFMPEG_ERROR', 'fanout: the stream needs a longer input probe; the next start uses 10 MB / 10 s');
+		return true;
+	}
+
 	private static function buildHlsTeeOutput($rOptions, $rSegmentSettings, $rKeyFrames, $rInitTime, $rStreamID, string $rIngestSock) {
 		$rHls = '[f=hls'
 			. ':hls_init_time=' . $rInitTime
@@ -1042,8 +1075,13 @@ class StreamProcess {
 		$rProbesize = $data['probesize'];
 		$rAnalyseDuration = $data['analyseDuration'];
 		// Self-hosted: the tee muxer (fanout ingest) fails on video whose size the
-		// probe did not find; give the probe room to reach a keyframe with SPS.
-		if (empty($data['delayActive']) && !empty($data['ingestSock'])) {
+		// probe did not find ("dimensions not set"). v008 gave EVERY tee start a
+		// 10 MB / 10 s probe floor, which cost a median 4.3 s (worst 11 s) per
+		// start, measured on MAIN: an on-demand channel paid it on every first
+		// viewer. Since XC_DM v026 only a stream whose tee start has actually
+		// failed that way gets the floor (TEE_PROBE_MARK, set by MonitorCommand,
+		// valid 7 days); every other stream starts with its normal probe.
+		if (empty($data['delayActive']) && !empty($data['ingestSock']) && self::needsTeeProbe(intval($data['streamID']))) {
 			$rProbesize = max(intval($rProbesize), 10000000);
 			$rAnalyseDuration = max(intval($rAnalyseDuration), 10000000);
 		}
