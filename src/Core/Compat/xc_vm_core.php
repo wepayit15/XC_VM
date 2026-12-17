@@ -12,12 +12,15 @@
  * Not provided (the panel already guards each with method_exists()):
  *   - the module store / marketplace (panel_register, plugins_*, extensions_*,
  *     module_install, module_license)
- *   - the cluster API cryptography (config_pack, install_config,
- *     strip_db_credentials, cluster_*)
+ *   - the load-balancer side of the cluster API (config_pack, install_config,
+ *     strip_db_credentials, cluster_pack, cluster_pin*): with the open agent.
+ *     MAIN's side (cluster_init/info/token_issue/session/sign/lease/...) is
+ *     XcVm\Core\Compat\OpenClusterCore, with no licence.
  *   - verify_branding(): the panel's own PHP attribution check runs instead.
  * license_valid()/license_check() report false: this build carries no
- * licence and makes no licence-server requests. Licensed features (the
- * xc_fanout daemon, cluster token minting) stay off.
+ * licence and makes no licence-server requests; Vateron's licensed features
+ * stay off. The open fanout daemon and the open cluster core are this build's
+ * own and need no licence.
  *
  * No network access other than the configured MariaDB and Redis.
  *
@@ -427,6 +430,74 @@ if (!class_exists('XC_VM', false)) {
 
 		public static function license_check(): bool {
 			return false;
+		}
+
+		// ------------------------------------------------- cluster API (XC_DM, open)
+		// The cluster half of the core (ADR-002 API 1), in open PHP with no
+		// licence: XcVm\Core\Compat\OpenClusterCore. Stage 1 serves MAIN (the
+		// root, tokens, sessions, signatures, leases); the pin blob for a new
+		// LB (cluster_pack / config_pack v2) comes with the open agent.
+
+		public static function cluster_info(): array {
+			return \XcVm\Core\Compat\OpenClusterCore::info();
+		}
+
+		public static function cluster_init(): array|false {
+			return \XcVm\Core\Compat\OpenClusterCore::init();
+		}
+
+		public static function cluster_token_issue(array $params): array|false {
+			return \XcVm\Core\Compat\OpenClusterCore::tokenIssue($params);
+		}
+
+		public static function cluster_session(string $epoch_record, string $node_uuid, bool $hard = false): array|false {
+			return \XcVm\Core\Compat\OpenClusterCore::session($epoch_record, $node_uuid, $hard);
+		}
+
+		public static function cluster_node_gen(string $node_uuid, int $gen, int $min_epoch = 0): array|false {
+			return \XcVm\Core\Compat\OpenClusterCore::nodeGen($node_uuid, $gen, $min_epoch);
+		}
+
+		public static function cluster_record_class(string $tag, string $payload): string|false {
+			return \XcVm\Core\Compat\OpenClusterCore::recordClass($tag, $payload);
+		}
+
+		public static function cluster_sign(string $tag, string $payload): string|false {
+			return \XcVm\Core\Compat\OpenClusterCore::sign($tag, $payload);
+		}
+
+		public static function cluster_lease_issue(array $params): array|false {
+			return \XcVm\Core\Compat\OpenClusterCore::leaseIssue($params);
+		}
+
+		public static function cluster_seal_local(string $purpose, string $data, string $context = ''): string|false {
+			return \XcVm\Core\Compat\OpenClusterCore::sealLocal($purpose, $data, $context);
+		}
+
+		public static function cluster_open_local(string $purpose, string $blob, string $context = ''): string|false {
+			return \XcVm\Core\Compat\OpenClusterCore::openLocal($purpose, $blob, $context);
+		}
+
+		public static function cluster_open_sealed(string $purpose, string $sealed, string $context = ''): string|false {
+			return \XcVm\Core\Compat\OpenClusterCore::openSealed($purpose, $sealed, $context);
+		}
+
+		public static function cluster_export_keys(string $passphrase): string|false {
+			return \XcVm\Core\Compat\OpenClusterCore::exportKeys($passphrase);
+		}
+
+		public static function cluster_import_keys(string $bundle, string $passphrase): array|false {
+			return \XcVm\Core\Compat\OpenClusterCore::importKeys($bundle, $passphrase);
+		}
+
+		/** Not yet: the pin blob for a new load balancer arrives with the open agent (stage 2). */
+		public static function cluster_pack(string $target_install_id, int $version = 1): string|false {
+			self::$rLastError = 'NOT_SUPPORTED';
+			return false;
+		}
+
+		public static function cluster_last_error(): ?string {
+			return \XcVm\Core\Compat\OpenClusterCore::lastError() ?? (self::$rLastError !== '' ? self::$rLastError : null);
 		}
 
 		// ---------------------------------------------------- module store (off)
