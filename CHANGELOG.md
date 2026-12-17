@@ -11,6 +11,16 @@ Versions are listed newest first.
 
 ---
 
+## v027 (2026-12-17)
+**Fix: search dropdowns showed "No results found"**
+- **Seen:** the admin MAG Devices **Reseller** filter listed nobody, even though 4 resellers exist and own the devices listed.
+- **Cause:** the dropdown (Select2) sends `page=` with an empty value on its first request. The panel read that as page 0 and asked the database for `LIMIT -100, 100`, which MariaDB rejects. The count came back right but the list empty. Reproduced with the panel's own jQuery 3.7.1 and Select2 (request: `./api?search=&action=reguserlist&page=`) and in a test panel: `total_count 1, items []` before, the user listed after.
+- **Fixed in all 8 places with the same code:**
+  - admin: reseller/owner filter (MAG Devices, Lines and others), line/MAG/Enigma search, four stream-tool searches;
+  - reseller panel: line search and channel search.
+  
+  An empty or missing page now means page 1.
+
 ## Known-good baseline: v026 (2026-12-17)
 Confirmed by the operator on the live servers (MAIN, STREAM VPS 1, STREAM VPS DE): live channels, on-demand channels and movies all play at their best with v026, with fanout ON. Use this version as the reference to compare later versions against.
 

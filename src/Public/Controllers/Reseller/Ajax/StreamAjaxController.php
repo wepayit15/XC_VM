@@ -32,7 +32,7 @@ class StreamAjaxController extends BaseResellerAjaxController {
 			$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
 			if (RequestManager::has('search')) {
-				$rPage = RequestManager::has('page') ? intval(RequestManager::get('page')) : 1;
+				$rPage = max(1, intval(RequestManager::get('page', 1)));
 
 				$db->query('SELECT COUNT(`id`) AS `id` FROM `streams` WHERE `stream_display_name` LIKE ? AND `id` IN (' . implode(',', array_map('intval', $rPermissions['stream_ids'])) . ');', '%' . RequestManager::get('search') . '%');
 				$rReturn['total_count'] = $db->get_row()['id'];

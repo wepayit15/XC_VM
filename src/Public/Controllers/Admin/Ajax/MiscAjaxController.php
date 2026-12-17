@@ -68,7 +68,7 @@ class MiscAjaxController extends BaseAjaxController {
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
 		if (RequestManager::has('search')) {
-			$rPage = RequestManager::has('page') ? intval(RequestManager::get('page')) : 1;
+			$rPage = max(1, intval(RequestManager::get('page', 1)));
 			$db->query('SELECT COUNT(`id`) AS `id` FROM `users` WHERE `username` LIKE ?;', '%' . RequestManager::get('search') . '%');
 			$rReturn['total_count'] = $db->get_row()['id'];
 			$db->query('SELECT `id`, `username` FROM `users` WHERE `username` LIKE ? ORDER BY `username` ASC LIMIT ' . ($rPage - 1) * 100 . ', 100;', '%' . RequestManager::get('search') . '%');
@@ -95,7 +95,7 @@ class MiscAjaxController extends BaseAjaxController {
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
 		if (RequestManager::has('search')) {
-			$rPage = RequestManager::has('page') ? intval(RequestManager::get('page')) : 1;
+			$rPage = max(1, intval(RequestManager::get('page', 1)));
 			$db->query('SELECT COUNT(`id`) AS `id` FROM `lines` WHERE `username` LIKE ? AND `is_e2` = 0 AND `is_mag` = 0;', RequestManager::get('search') . '%');
 			$rReturn['total_count'] = $db->get_row()['id'];
 			$db->query('SELECT COUNT(`device_id`) AS `id` FROM `enigma2_devices` WHERE `mac` LIKE ?;', RequestManager::get('search') . '%');

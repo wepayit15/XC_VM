@@ -214,7 +214,7 @@ class LineAjaxController extends BaseResellerAjaxController {
 		$rReturn = ['total_count' => 0, 'items' => [], 'result' => true];
 
 		if (RequestManager::has('search')) {
-			$rPage = RequestManager::has('page') ? intval(RequestManager::get('page')) : 1;
+			$rPage = max(1, intval(RequestManager::get('page', 1)));
 
 			$db->query('SELECT COUNT(`id`) AS `id` FROM `lines` LEFT JOIN `mag_devices` ON `mag_devices`.`user_id` = `lines`.`id` LEFT JOIN `enigma2_devices` ON `enigma2_devices`.`user_id` = `lines`.`id` WHERE `lines`.`member_id` IN (' . implode(',', $rUserInfo['reports']) . ') AND (`lines`.`username` LIKE ? OR `mag_devices`.`mac` LIKE ? OR `enigma2_devices`.`mac` LIKE ?);', '%' . RequestManager::get('search') . '%', '%' . RequestManager::get('search') . '%', '%' . RequestManager::get('search') . '%');
 			$rReturn['total_count'] = $db->get_row()['id'];
