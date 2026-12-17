@@ -11,6 +11,9 @@ Build files for XC_DM (self-hosted XC_VM 2.7.4, Ubuntu 24.04). The code is on br
 - `xc_vm-selfhosted-vNNN.zip`: the build kit (patches, build scripts, open fanout daemon source, CHANGELOG).
 - Full details of every change: `CHANGELOG.md` on branch `main`.
 
+## v028
+Search dropdowns list names as soon as they open (a request with no search now counts as an empty one).
+
 ## v027
 Fix: search dropdowns showed "No results found" (Reseller filter on MAG Devices and Lines, line/MAG/Enigma search, reseller-panel line and channel search, stream-tool searches).
 
