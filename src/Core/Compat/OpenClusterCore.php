@@ -210,7 +210,9 @@ final class OpenClusterCore {
 
 	/** `cluster_info`: never refuses. */
 	public static function info(): array {
-		$rOut = ['api' => self::API, 'ext_version' => self::VERSION, 'licensed' => true, 'open' => true, 'kid' => '', 'clock_ok' => true, 'initialised' => false];
+		// pin: false: the open core packs no XCVT pin (cluster_pack), so MAIN offers
+		// none (CorePins::supported); a node's lease is judged from its agent's file.
+		$rOut = ['api' => self::API, 'ext_version' => self::VERSION, 'licensed' => true, 'open' => true, 'pin' => false, 'kid' => '', 'clock_ok' => true, 'initialised' => false];
 		$rRoot = self::root();
 		if ($rRoot === null) {
 			$rOut['root_error'] = self::$rLastError === 'ROOT_UNREADABLE' ? 'ROOT_UNREADABLE' : 'NOT_INITIALISED';

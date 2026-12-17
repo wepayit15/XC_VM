@@ -1,6 +1,9 @@
 package agent
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // The vector the panel's ConnectionSnapshotTest pins (ConnectionDigest::of).
 func TestDigestMatchesThePanels(t *testing.T) {
@@ -23,5 +26,32 @@ func TestDigestMatchesThePanels(t *testing.T) {
 	}
 	if !validConnUUID("LIVEx") || !validConnUUID("abc_-1") {
 		t.Error("valid uuid refused")
+	}
+}
+
+func TestPruneDropsEndedAfterKeep(t *testing.T) {
+	r := &Registry{recs: map[string]rec{}, touched: map[string]time.Time{}, seen: map[string]time.Time{}, ended: map[string]time.Time{}}
+	now := time.Now()
+	r.recs["open1"] = rec{"uuid": "open1", "hls_end": 0}
+	r.recs["old"] = rec{"uuid": "old", "hls_end": 1}
+	r.recs["new"] = rec{"uuid": "new", "hls_end": "1"}
+	r.ended["old"] = now.Add(-endedKeep - time.Second)
+	r.ended["new"] = now.Add(-10 * time.Second)
+	if n := r.prune(now); n != 1 {
+		t.Fatalf("pruned %d", n)
+	}
+	if _, ok := r.recs["old"]; ok {
+		t.Error("old ended record kept")
+	}
+	if _, ok := r.recs["new"]; !ok {
+		t.Error("recent ended record dropped")
+	}
+	if _, ok := r.recs["open1"]; !ok {
+		t.Error("open record dropped")
+	}
+	// A record re-opened since it ended is not dropped.
+	r.recs["new"]["hls_end"] = 0
+	if n := r.prune(now.Add(time.Hour)); n != 0 {
+		t.Fatalf("re-opened record pruned")
 	}
 }

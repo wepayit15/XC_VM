@@ -61,6 +61,21 @@ final class CorePins {
 	 * The SHA-256 (hex) of this panel's signing key, as MAIN recorded it at
 	 * cluster:init (ClusterMeta), or null before.
 	 */
+	/**
+	 * XC_DM: whether MAIN's core can pin at all. The open core (OpenClusterCore,
+	 * `cluster_info()['pin'] === false`) packs no XCVT pin, so a `pin_core`
+	 * command could only be refused by every node: none is sent, and a node's
+	 * lease is judged from its agent's file (NodeLease), as before a pin.
+	 */
+	public static function supported(): bool {
+		try {
+			$rInfo = ClusterCryptoFactory::info();
+		} catch (\Throwable) {
+			return false;
+		}
+		return !is_array($rInfo) || ($rInfo['pin'] ?? true) !== false;
+	}
+
 	public static function panelFp(): ?string {
 		$rPub = base64_decode((string) ClusterMeta::get('panel_sign_pub'), true);
 		return is_string($rPub) && strlen($rPub) === 32 ? hash('sha256', $rPub) : null;
@@ -158,7 +173,7 @@ final class CorePins {
 	 */
 	public static function offer(?callable $rSend = null, ?int $rNow = null, ?callable $rPack = null): int {
 		$rFp = self::panelFp();
-		if ($rFp === null) {
+		if ($rFp === null || ($rSend === null && $rPack === null && !self::supported())) {
 			return 0;
 		}
 		$rNow ??= ClusterClock::now();
@@ -206,6 +221,9 @@ final class CorePins {
 		}
 		if (self::panelFp() === null) {
 			return 'cluster_pin_core_no_root_key';
+		}
+		if ($rSend === null && $rPack === null && !self::supported()) {
+			return 'cluster_pin_core_not_queued';
 		}
 		return self::sendDue($rNode, $rActor, ClusterClock::now(), $rSend, $rPack) ? null : 'cluster_pin_core_not_queued';
 	}

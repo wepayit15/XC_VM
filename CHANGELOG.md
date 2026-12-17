@@ -11,6 +11,14 @@ Versions are listed newest first.
 
 ---
 
+## v032 (2026-12-17)
+**Cluster fixes found on STREAM VPS DE in mode 2.**
+- **Ended viewers no longer pile up in the agent** (`xc_agent` open-0.2.1). A viewer's record that has ended is dropped from the agent's registry 5 minutes after it ended, matching MAIN's own rule (cron:users deletes an ended row after 300 s and tells the node nothing). Before, they stayed for good: DE held 572 records for 128 open viewers. Open records and records re-opened within the 5 minutes are kept. Test: `TestPruneDropsEndedAfterKeep`.
+- **MAIN no longer sends the "pin core" command to nodes.** Pinning (`cluster_pack`) belongs to Vateron's licensed core; the open core makes no pin and says so (`cluster_info()['pin'] === false`), and `CorePins::supported()` makes MAIN skip the offer. Before, every node refused it once an hour. A node's lease is judged from its agent's file, as before. The repo's `CorePinTest` suite passes but for `testAnOldExtensionRefusesCleanly`, which fails the same way without this change.
+- **Changed files:** `Domain/Cluster/CorePins.php`, `Core/Compat/OpenClusterCore.php`, `Core/Config/ConstantsInitializer.php`, `bin/xc_agent/xc_agent`, `selfhosted/xc_agent_open/*`.
+
+---
+
 ## v031 (2026-12-17)
 **Cluster stage 2, second part: the open agent `xc_agent` open-0.2.0 adds CONNECTIONS and DATAPLANE, the two flows mode 2 needs.**
 - **CONNECTIONS:** the agent keeps the node's viewers (`/v1/conn/...` on its socket: register with admission, get, find, counts, oldest, touch, close, delete, seed), saves them in `config/cluster/registry.snap`, and mirrors every change to MAIN as P0 events (`conn.upsert`, `conn.remove`, `conn.close`). Admission follows the contract: a token's `adm` claim admits at once; otherwise `conn_admit` within 1.5 s; MAIN out of reach applies `lb_offline_admission` (local, allow, deny). It closes the fanout's TS viewers that left (checked against the daemon's `/connections` every 5 s, 20 s grace), sends `conn_digest` with every heartbeat and its whole registry when MAIN asks, and runs `conn.close`, `conn.drop` and `conn.drop_line`.

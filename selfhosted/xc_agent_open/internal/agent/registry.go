@@ -38,6 +38,12 @@ func validConnUUID(u string) bool {
 const touchEvery = 10 * time.Second
 const fanoutGrace = 20 * time.Second
 
+// endedKeep: how long an ended record stays. MAIN's cron:users deletes an
+// ended row after 300 s (sending the node nothing), so past that the
+// registry would hold it for ever; within it, an ended HLS viewer's next
+// playlist request is not resumed (ConnectionLimiter's `remove: false`).
+const endedKeep = 300 * time.Second
+
 type rec map[string]any
 
 type Registry struct {
@@ -46,6 +52,7 @@ type Registry struct {
 	recs    map[string]rec
 	touched map[string]time.Time // last upsert MAIN got for a touch-only change
 	seen    map[string]time.Time // when a pid-0 viewer was last seen by the fanout (or registered)
+	ended   map[string]time.Time // when a record was first seen ended
 	dirty   bool
 	offline string // lb_offline_admission: local | allow | deny
 	admits  map[string]int64
@@ -53,7 +60,7 @@ type Registry struct {
 }
 
 func NewRegistry(a *Agent) *Registry {
-	r := &Registry{a: a, recs: map[string]rec{}, touched: map[string]time.Time{}, seen: map[string]time.Time{}, offline: "local", admits: map[string]int64{}}
+	r := &Registry{a: a, recs: map[string]rec{}, touched: map[string]time.Time{}, seen: map[string]time.Time{}, ended: map[string]time.Time{}, offline: "local", admits: map[string]int64{}}
 	if b, err := os.ReadFile(a.Dir + "registry.snap"); err == nil {
 		var m map[string]rec
 		if json.Unmarshal(b, &m) == nil {
@@ -67,8 +74,11 @@ func NewRegistry(a *Agent) *Registry {
 		}
 	}
 	now := time.Now()
-	for u := range r.recs {
+	for u, x := range r.recs {
 		r.seen[u] = now
+		if !open(x) {
+			r.ended[u] = now // a full window after a restart
+		}
 	}
 	return r
 }
@@ -231,6 +241,11 @@ func (r *Registry) put(uuid string, x rec) error {
 		r.touched[uuid] = time.Now()
 	}
 	r.recs[uuid] = x
+	if open(x) {
+		delete(r.ended, uuid)
+	} else if _, ok := r.ended[uuid]; !ok {
+		r.ended[uuid] = time.Now()
+	}
 	if intv(x["pid"]) == 0 {
 		r.seen[uuid] = time.Now()
 	}
@@ -252,6 +267,7 @@ func (r *Registry) remove(uuid string, event string) error {
 	delete(r.recs, uuid)
 	delete(r.touched, uuid)
 	delete(r.seen, uuid)
+	delete(r.ended, uuid)
 	r.dirty = true
 	return nil
 }
@@ -268,8 +284,12 @@ func (r *Registry) Close(uuid string, removeIt bool) {
 		delete(r.recs, uuid)
 		delete(r.touched, uuid)
 		delete(r.seen, uuid)
+		delete(r.ended, uuid)
 	} else {
 		x["hls_end"] = 1
+		if _, ok := r.ended[uuid]; !ok {
+			r.ended[uuid] = time.Now()
+		}
 	}
 	r.dirty = true
 }
@@ -509,6 +529,7 @@ func (r *Registry) Handle(w http.ResponseWriter, req *http.Request) {
 		if x["reset"] == true {
 			r.recs = map[string]rec{}
 			r.touched = map[string]time.Time{}
+			r.ended = map[string]time.Time{}
 		}
 		n := 0
 		for _, e := range list {
@@ -519,6 +540,9 @@ func (r *Registry) Handle(w http.ResponseWriter, req *http.Request) {
 			}
 			r.recs[u] = rec(y)
 			r.seen[u] = time.Now()
+			if !open(rec(y)) {
+				r.ended[u] = time.Now()
+			}
 			n++
 		}
 		r.dirty = true
@@ -676,12 +700,43 @@ func (r *Registry) reconcile() {
 	}
 }
 
+// prune drops records ended for longer than endedKeep. No event: MAIN has
+// already closed them, and deleted its own row after the same 300 s.
+func (r *Registry) prune(now time.Time) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for u, at := range r.ended {
+		x, ok := r.recs[u]
+		if !ok || open(x) {
+			delete(r.ended, u)
+			continue
+		}
+		if now.Sub(at) >= endedKeep {
+			delete(r.recs, u)
+			delete(r.touched, u)
+			delete(r.seen, u)
+			delete(r.ended, u)
+			n++
+		}
+	}
+	if n > 0 {
+		r.dirty = true
+	}
+	return n
+}
+
 func (r *Registry) Run() {
 	go r.saver()
-	for {
+	for i := 0; ; i++ {
 		time.Sleep(5 * time.Second)
 		if r.a.ready() && r.a.flowOn(FlowConnections) {
 			r.reconcile()
+		}
+		if i%12 == 0 {
+			if n := r.prune(time.Now()); n > 0 {
+				log.Printf("registry: %d ended record(s) dropped", n)
+			}
 		}
 	}
 }
