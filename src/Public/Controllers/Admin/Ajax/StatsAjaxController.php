@@ -9,6 +9,7 @@ use XcVm\Core\Util\AdminHelpers;
 use XcVm\Domain\Server\ServerRepository;
 use XcVm\Domain\Stream\StreamRepository;
 use XcVm\Domain\User\UiPrefs;
+use XcVm\Streaming\Fanout\FanoutMode;
 
 /**
  * Admin-ajax controller for the "Stats & Graphs" group.
@@ -314,10 +315,16 @@ class StatsAjaxController extends BaseAjaxController {
 
 					$rArray['server_id'] = $rServerID;
 					$rArray['server_type'] = $rServers[$rServerID]['server_type'];
+					// XC_DM v024: the daemon's state as this server's watchdog last
+					// reported it (null: no report in the last minute).
+					$rArray['fanout'] = (is_array($rWatchDog) && isset($rWatchDog['fanout']['running']) && (time() - intval($rServers[$rServerID]['last_check_ago'] ?? 0)) < 90)
+						? ['running' => (bool) $rWatchDog['fanout']['running'], 'viewers' => intval($rWatchDog['fanout']['connections'] ?? 0)]
+						: null;
 					$rReturn['servers'][] = $rArray;
 				}
 			}
 
+			$rReturn['fanout_enabled'] = FanoutMode::enabled();
 			foreach ($rReturn['servers'] as $rServerArray) {
 				$rReturn['total_streams'] += $rServerArray['total_streams'];
 				$rReturn['total_running_streams'] += $rServerArray['total_running_streams'];

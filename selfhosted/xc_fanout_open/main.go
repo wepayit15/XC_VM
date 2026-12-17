@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.1.2"
+const version = "open-1.1.3"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
@@ -493,6 +493,17 @@ func (d *Daemon) control(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, out)
 	case p == "/memory" && r.Method == "GET":
 		d.memory(w)
+	case p == "/streams" && r.Method == "GET":
+		// Every registered stream in one answer, for the panel's per-minute
+		// streams cron (one request per node instead of one per channel):
+		// fed = the daemon has live data for it, viewers = its TS viewers.
+		out := map[string]map[string]any{}
+		for _, s := range d.all() {
+			s.mu.Lock()
+			out[itoa(s.id)] = map[string]any{"fed": s.hasDataLocked() && len(s.chunks) > 0, "viewers": len(s.viewers)}
+			s.mu.Unlock()
+		}
+		writeJSON(w, 200, out)
 	case p == "/streams" && r.Method == "DELETE":
 		n := 0
 		for _, s := range d.all() {

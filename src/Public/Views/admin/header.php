@@ -188,6 +188,15 @@ $xmIsRtl       = \XcVm\Core\Localization\Translator::isRtl($xmCurrentLang);
                                                     </li>
                                                 <?php endif; ?>
 
+                                                <!-- XC_DM v024: fanout mode, on every page (links to the switch in Settings > Streaming) -->
+                                                <?php if (Authorization::check('adv', 'settings')): $xmFanoutOn = \XcVm\Streaming\Fanout\FanoutMode::enabled(); ?>
+                                                    <li class="nav-item me-2">
+                                                        <a class="badge rounded-pill bg-label-<?= $xmFanoutOn ? 'success' : 'secondary'; ?>" href="settings#streaming" title="<?= htmlspecialchars($language::get('fanout_badge_title'), ENT_QUOTES); ?>">
+                                                            <i class="icon-base ti tabler-broadcast icon-14px me-1"></i><?= $xmFanoutOn ? $language::get('fanout_badge_on') : $language::get('fanout_badge_off'); ?>
+                                                        </a>
+                                                    </li>
+                                                <?php endif; ?>
+
                                                 <!-- Server status indicator -->
                                                 <?php if (($rServerError ?? false) && Authorization::check('adv', 'servers')): ?>
                                                     <li class="nav-item">

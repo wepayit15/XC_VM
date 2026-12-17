@@ -530,9 +530,14 @@ if (!(defined('XC_VM_OFFLINE') && XC_VM_OFFLINE) && !LicenseGate::licensed()):
                             <h6 class="mb-0"><a href="server_view?id=<?= $rId; ?>" class="text-body"><?= htmlspecialchars($rServer['server_name']); ?></a></h6>
                             <small class="text-body-secondary"><?= htmlspecialchars($rServerType); ?></small>
                         </div>
-                        <span class="badge rounded-pill bg-label-<?= $rServer['server_online'] ? 'success' : 'danger'; ?>">
-                            <?= $rServer['server_online'] ? $language::get('dashboard_online') : $language::get('dashboard_offline'); ?>
-                        </span>
+                        <div class="d-flex align-items-center gap-1">
+                            <?php if ($rServer['server_type'] == 0 && $rServer['server_online']): /* XC_DM v024: fanout state, filled by the stats refresh */ ?>
+                                <span class="badge rounded-pill bg-label-secondary d-none" id="s_<?= $rId; ?>_fanout"></span>
+                            <?php endif; ?>
+                            <span class="badge rounded-pill bg-label-<?= $rServer['server_online'] ? 'success' : 'danger'; ?>">
+                                <?= $rServer['server_online'] ? $language::get('dashboard_online') : $language::get('dashboard_offline'); ?>
+                            </span>
+                        </div>
                     </div>
 
                     <?php if (!$rServer['server_online']): ?>
@@ -655,6 +660,24 @@ LayoutRenderer::renderFooter('admin');
             return v > 75 ? 'text-danger' : (v > 50 ? 'text-warning' : 'text-success');
         }
 
+        // XC_DM v024: FANOUT · N (green) / FANOUT OFF (grey) / FANOUT DOWN (red).
+        var FANOUT_TXT = <?= json_encode(['on' => $language::get('fanout_badge_on'), 'off' => $language::get('fanout_badge_off'), 'down' => $language::get('fanout_badge_down'), 'viewers' => $language::get('fanout_badge_viewers')]); ?>;
+        function setFanoutBadge(s, enabled) {
+            var el = document.getElementById('s_' + s.server_id + '_fanout');
+            if (!el) return;
+            var tone, text, title = '';
+            if (!enabled) {
+                tone = 'secondary'; text = FANOUT_TXT.off;
+            } else if (s.fanout && s.fanout.running) {
+                tone = 'success'; text = FANOUT_TXT.on + ' · ' + num(s.fanout.viewers); title = FANOUT_TXT.viewers;
+            } else {
+                tone = 'danger'; text = FANOUT_TXT.down;
+            }
+            el.className = 'badge rounded-pill bg-label-' + tone;
+            el.textContent = text;
+            el.title = title;
+        }
+
         function setServerBar(id, key, v) {
             var el = document.getElementById('s_' + id + '_' + key);
             if (!el) return;
@@ -706,6 +729,7 @@ LayoutRenderer::renderFooter('admin');
                             setServerBar(s.server_id, 'cpu', s.cpu);
                             setServerBar(s.server_id, 'mem', s.mem);
                             setServerBar(s.server_id, 'net', pctOf(Math.floor((s.bytes_sent || 0) / 125000), s.network_guaranteed_speed || 1000));
+                            if (s.server_type == 0 && typeof d.fanout_enabled !== 'undefined') setFanoutBadge(s, d.fanout_enabled);
                             if (s.server_type == 0) {
                                 setServerBar(s.server_id, 'io', s.io);
                                 setServerBar(s.server_id, 'fs', s.fs);

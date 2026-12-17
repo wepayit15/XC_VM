@@ -285,6 +285,7 @@ LayoutRenderer::renderFooter('admin');
         };
         // Which process produces the stream: the fanout daemon's native remuxer,
         // ffmpeg, or PHP (the LLOD segmenter / loopback relay).
+        var FANOUT_TXT = <?= json_encode(['fed' => $language::get('fanout_badge_fed'), 'legacy' => $language::get('fanout_badge_legacy')]); ?>;
         var PRODUCER = {
             fanout: ['info', 'fanout'],
             ffmpeg: ['secondary', 'ffmpeg'],
@@ -494,6 +495,12 @@ LayoutRenderer::renderFooter('admin');
                         var html = '<div class="d-flex flex-wrap gap-1">';
                         if (p) {
                             html += '<span class="badge bg-label-' + p[0] + '">' + p[1] + '</span>';
+                        }
+                        // XC_DM v024: fanout delivery of this stream on its server.
+                        if (d.fanout) {
+                            html += d.fanout.fed
+                                ? '<span class="badge bg-label-info" title="' + esc(FANOUT_TXT.fed) + '">fanout · ' + Number(d.fanout.viewers || 0) + '</span>'
+                                : '<span class="badge bg-label-warning" title="' + esc(FANOUT_TXT.legacy) + '">legacy</span>';
                         }
                         html += '<span class="badge bg-label-' + cpuTone(d.cpu) + '" title="CPU">' +
                             (d.cpu == null ? '—' : Number(d.cpu).toFixed(1) + '%') + '</span>' +

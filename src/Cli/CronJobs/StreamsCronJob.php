@@ -34,6 +34,14 @@ use XcVm\Streaming\Fanout\FanoutClient;
 class StreamsCronJob implements CommandInterface {
 	use CronTrait;
 
+	/**
+	 * XC_DM v024: this node's daemon, read once per pass (stream id => fed,
+	 * viewers), or null when fanout is off or the daemon does not answer.
+	 *
+	 * @var array<int, array{fed:bool, viewers:int}>|null
+	 */
+	private ?array $rFanoutSummary = null;
+
 	public function getName(): string {
 		return 'cron:streams';
 	}
@@ -108,7 +116,7 @@ class StreamsCronJob implements CommandInterface {
 		$rSample = ProcessManager::resourceSample($rPID);
 		if ($rSample === null) {
 			@unlink($rSamplePath);
-			unset($rProgress['cpu'], $rProgress['mem'], $rProgress['producer']);
+			unset($rProgress['cpu'], $rProgress['mem'], $rProgress['producer'], $rProgress['fanout']);
 			return json_encode($rProgress);
 		}
 
@@ -125,6 +133,14 @@ class StreamsCronJob implements CommandInterface {
 		$rProgress['cpu'] = $rCPU;
 		$rProgress['mem'] = $rSample['rss'];
 		$rProgress['producer'] = ProcessManager::producerKind($rPID);
+		// XC_DM v024: whether the fanout daemon delivers this stream, and to how
+		// many TS viewers ("fanout · N" / "legacy" in the streams list). Absent
+		// when fanout is off or the daemon could not be asked.
+		if ($this->rFanoutSummary !== null) {
+			$rProgress['fanout'] = $this->rFanoutSummary[$rStreamID] ?? ['fed' => false, 'viewers' => 0];
+		} else {
+			unset($rProgress['fanout']);
+		}
 
 		return json_encode($rProgress);
 	}
@@ -177,6 +193,9 @@ class StreamsCronJob implements CommandInterface {
 		// FENCED). Their rows keep their state, so the first pass after the fence
 		// lifts starts them again; until then startMonitor() starts nothing.
 		$rFenced = NodeLease::refusesEverything();
+
+		// One request for every stream's fanout state (XC_DM v024).
+		$this->rFanoutSummary = FanoutClient::streamsSummary();
 
 		$rRows = NodeStreams::liveChecks($rRedis, $db);
 		// Not read is not none: the checks at the end kill every monitor and

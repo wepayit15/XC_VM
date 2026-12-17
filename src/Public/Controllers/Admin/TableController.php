@@ -1326,6 +1326,8 @@ class TableController extends BaseAdminController {
 									"cpu" => isset($rUsageInfo["cpu"]) ? (float) $rUsageInfo["cpu"] : null,
 									"mem" => isset($rUsageInfo["mem"]) ? (int) $rUsageInfo["mem"] : null,
 									"producer" => $rUsageInfo["producer"] ?? null,
+									// XC_DM v024: {fed, viewers} from the node's daemon, or null.
+									"fanout" => (isset($rUsageInfo["fanout"]) && is_array($rUsageInfo["fanout"])) ? ["fed" => !empty($rUsageInfo["fanout"]["fed"]), "viewers" => intval($rUsageInfo["fanout"]["viewers"] ?? 0)] : null,
 								];
 							}
 						}

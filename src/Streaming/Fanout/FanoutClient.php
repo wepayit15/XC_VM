@@ -375,6 +375,33 @@ class FanoutClient {
 	 *
 	 * @return string[]|null Active connection uuids, or null on failure.
 	 */
+	/**
+	 * XC_DM v024: every stream the daemon knows, in one request — whether it is
+	 * fed (has live data) and how many TS viewers it serves. For cron:streams,
+	 * which records it per stream so the admin streams list can show it.
+	 *
+	 * @return array<int, array{fed:bool, viewers:int}>|null null when the daemon
+	 *   is unreachable, switched off, or does not offer the list (a daemon older
+	 *   than open-1.1.3).
+	 */
+	public static function streamsSummary(): ?array {
+		$rResponse = self::request('GET', '/streams', null, 1, 3);
+		if ($rResponse['code'] !== 200 || $rResponse['body'] === null) {
+			return null;
+		}
+		$rData = json_decode($rResponse['body'], true);
+		if (!is_array($rData)) {
+			return null;
+		}
+		$rOut = [];
+		foreach ($rData as $rID => $rRow) {
+			if (is_array($rRow)) {
+				$rOut[intval($rID)] = ['fed' => !empty($rRow['fed']), 'viewers' => intval($rRow['viewers'] ?? 0)];
+			}
+		}
+		return $rOut;
+	}
+
 	public static function activeConnections(): ?array {
 		if (!function_exists('curl_init') || !self::socketReady()) {
 			return null;
