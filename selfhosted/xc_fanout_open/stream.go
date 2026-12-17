@@ -369,52 +369,45 @@ func (s *Stream) hasDataLocked() bool {
 
 // joinPoint picks where a new viewer starts (s.mu held). Returns the chunk sequence.
 //
-// With a prebuffer: the oldest keyframe within prebuffer seconds. Without one:
-// the newest keyframe that still leaves the viewer at least join_min_sec of
-// video to receive at once, or the oldest keyframe held when none is that old.
-// Starting at the very newest keyframe looks fastest but is not: when that
-// keyframe arrived a moment ago the player gets a fraction of a second of
-// data, then real time, and waits 2-5 s before its first picture (measured on
-// a channel with 9 s GOPs: under 2.5 s of initial data gave 2-5 s, 3.6 s or
-// more gave 0.06 s). The legacy path always sends whole segments, so it never
-// starts that short.
+// A viewer starts with at least max(prebuffer, join_min_sec) seconds of video
+// sent at once: at the newest keyframe at least that old, or the oldest
+// keyframe held when none is. This is how the legacy path reads the panel's
+// client_prebuffer / restreamer_prebuffer too (it sends whole segments
+// covering at least that much).
+//
+// Before 1.1.2 a prebuffer meant "the oldest keyframe WITHIN prebuffer
+// seconds", i.e. AT MOST that much, and with no keyframe that recent the very
+// newest one. With client_prebuffer 2 and a 9 s GOP a viewer got a fraction
+// of a second of video, then real time, and waited 2-6 s for a picture
+// (measured on STREAM VPS 1: median 3-4 s with fanout on, 0.75 s off).
 func (s *Stream) joinPoint(prebuffer int) (int64, bool) {
-	var newest int64 = -1
-	for i := len(s.chunks) - 1; i >= 0; i-- {
-		if s.chunks[i].key {
-			newest = s.chunks[i].seq
-			break
-		}
+	want := s.d.cfg().JoinMinSec
+	if float64(prebuffer) > want {
+		want = float64(prebuffer)
 	}
-	if newest < 0 {
-		return 0, false
-	}
+	min := time.Duration(want * float64(time.Second))
 	now := time.Now()
-	if prebuffer <= 0 {
-		min := time.Duration(s.d.cfg().JoinMinSec * float64(time.Second))
-		if min <= 0 {
-			return newest, true
+	newest, oldest := int64(-1), int64(-1)
+	for i := len(s.chunks) - 1; i >= 0; i-- {
+		c := s.chunks[i]
+		if !c.key {
+			continue
 		}
-		oldest := int64(-1)
-		for i := len(s.chunks) - 1; i >= 0; i-- {
-			c := s.chunks[i]
-			if !c.key {
-				continue
-			}
-			oldest = c.seq
-			if now.Sub(c.at) >= min {
-				return c.seq, true
+		if newest < 0 {
+			newest = c.seq
+			if min <= 0 {
+				return newest, true
 			}
 		}
-		return oldest, true
-	}
-	cutoff := now.Add(-time.Duration(prebuffer) * time.Second)
-	for _, c := range s.chunks {
-		if c.key && !c.at.Before(cutoff) {
+		oldest = c.seq
+		if now.Sub(c.at) >= min {
 			return c.seq, true
 		}
 	}
-	return newest, true
+	if oldest < 0 {
+		return 0, false
+	}
+	return oldest, true
 }
 
 // chunksFrom returns the chunks from seq on, the oldest retained seq and the wake channel.
