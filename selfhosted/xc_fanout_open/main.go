@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.1.3"
+const version = "open-1.1.4"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
@@ -55,6 +55,10 @@ type Config struct {
 	// that leaves at least this many seconds of video to send at once (0 = the
 	// newest keyframe, as before 1.1.1).
 	JoinMinSec float64 `json:"join_min_sec"`
+	// HlsIdleSec / HlsIdleKeep: a channel no HLS player asked for in HlsIdleSec
+	// seconds keeps only HlsIdleKeep HLS segments (0 s = always the full window).
+	HlsIdleSec  int `json:"hls_idle_sec"`
+	HlsIdleKeep int `json:"hls_idle_keep"`
 	// MemLimitMB caps the daemon's memory (0 = a quarter of the machine's RAM).
 	// Go collects harder near it, and past 1.5x the guard drops buffers instead
 	// of letting the kernel's OOM killer take the whole service down.
@@ -62,7 +66,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	return Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, GraceSec: 10, WriteTimeoutSec: 15, ChunkBytes: 12032, MaxGopBytes: 10528000, SourceInsecure: true, IdleBufferRatio: 0.5, IdleBufferGraceSec: 30, GCPercent: 50, JoinMinSec: 4}
+	return Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, GraceSec: 10, WriteTimeoutSec: 15, ChunkBytes: 12032, MaxGopBytes: 10528000, SourceInsecure: true, IdleBufferRatio: 0.5, IdleBufferGraceSec: 30, GCPercent: 50, JoinMinSec: 4, HlsIdleSec: 120, HlsIdleKeep: 3}
 }
 
 func clamp(v, lo, hi int) int {
@@ -115,6 +119,11 @@ func (c Config) sane() Config {
 	if c.JoinMinSec > 30 {
 		c.JoinMinSec = 30
 	}
+	c.HlsIdleSec = clamp(c.HlsIdleSec, 0, 3600)
+	if c.HlsIdleKeep <= 0 {
+		c.HlsIdleKeep = d.HlsIdleKeep
+	}
+	c.HlsIdleKeep = clamp(c.HlsIdleKeep, 2, 20)
 	c.HlsTargetSec = clamp(c.HlsTargetSec, 1, 30)
 	c.HlsWindow = clamp(c.HlsWindow, 1, 20)
 	c.PrebufferMaxSec = clamp(maxInt(c.PrebufferMaxSec, c.HlsWindow*c.HlsTargetSec+c.HlsTargetSec), 2, 180)

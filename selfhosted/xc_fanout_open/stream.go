@@ -86,6 +86,7 @@ type Stream struct {
 	running    bool
 	stop       chan struct{}
 	idle       bool          // no viewer for idle_buffer_grace_sec: buffers kept small
+	lastHLS    time.Time     // last HLS playlist or segment request (hlsKeep)
 	adoptStop  chan struct{} // set while the running encoder is read from disk (adopt.go)
 }
 
@@ -323,11 +324,21 @@ func (s *Stream) trimRing(now time.Time, cfg Config) {
 
 // hlsKeep: HLS segments held: the window plus a few for players still fetching
 // them; idle, a share of the window (at least 3, what a joining player asks for).
+//
+// open-1.1.4: a channel no HLS player has asked for in hls_idle_sec keeps only
+// hls_idle_keep segments (default 3): enough to answer a new player's playlist
+// at once, while TS viewers (most boxes) do not pay for a full HLS window that
+// duplicates the live ring. Measured on STREAM VPS DE: one watched FHD channel
+// held 167 MB, about 70 s of ring plus 10 HLS segments of 10 s.
 func (s *Stream) hlsKeep(cfg Config) int {
-	if !s.idle {
-		return cfg.HlsWindow + 4
+	keep := cfg.HlsWindow + 4
+	if s.idle {
+		keep = maxInt(3, int(float64(cfg.HlsWindow)*cfg.IdleBufferRatio+0.5))
 	}
-	return maxInt(3, int(float64(cfg.HlsWindow)*cfg.IdleBufferRatio+0.5))
+	if cfg.HlsIdleSec > 0 && (s.lastHLS.IsZero() || time.Since(s.lastHLS) > time.Duration(cfg.HlsIdleSec)*time.Second) && keep > cfg.HlsIdleKeep {
+		keep = cfg.HlsIdleKeep
+	}
+	return keep
 }
 
 func (s *Stream) ringBytes() int {
@@ -431,6 +442,7 @@ func (s *Stream) playlist() (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lastActive = time.Now()
+	s.lastHLS = s.lastActive
 	s.idle = false
 	n := len(s.segs)
 	if n == 0 || !s.hasDataLocked() {
@@ -464,6 +476,7 @@ func (s *Stream) segment(seq int64) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lastActive = time.Now()
+	s.lastHLS = s.lastActive
 	for _, g := range s.segs {
 		if g.seq == seq {
 			return g.data
