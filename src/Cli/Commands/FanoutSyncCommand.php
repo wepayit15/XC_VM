@@ -48,10 +48,12 @@ class FanoutSyncCommand implements CommandInterface {
 
 	/**
 	 * Seconds a pid=0 row must exist before it can be reconciled (connect race).
-	 * XC_DM v036: 8 (was 20): the daemon has a viewer within milliseconds of
-	 * the X-Accel hand-over, and on-demand instant-off waited on this.
+	 * 20: the X-Accel hand-over to the daemon comes only once the stream has
+	 * started, and a slow on-demand start takes several seconds (XC_DM v038:
+	 * v036's 8 s could close a viewer whose stream was still starting). A
+	 * viewer who leaves later is closed at the next pass (INTERVAL).
 	 */
-	private const GRACE = 8;
+	private const GRACE = 20;
 
 	/**
 	 * Seconds a daemon viewer with no row must stay so before it is dropped

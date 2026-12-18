@@ -11,6 +11,18 @@ Versions are listed newest first.
 
 ---
 
+## v038 (2026-12-18)
+**On-demand: keep v036's speed, take back its risky waits.**
+- After v036/v037 some channels were "super fast" but on-demand overall felt worse (operator, 18 Dec). v036 shortened the wait for a *new* viewer the fanout had not reported yet to 5 s (agent) and 8 s (MAIN's `fanout_sync`); the hand-over to the fanout only comes once the stream has started, so a slow cold start (11 s, 18–27 s seen on MAIN) could have its viewer closed while the stream was still starting.
+  - **xc_agent open-0.2.4:** that wait is 20 s again. Kept from 0.2.3: the 1 s comparison, and a viewer the fanout *has* reported is closed after 2 misses (~2 s): channels still stop ~2 s after a watching viewer leaves.
+  - **`fanout_sync`:** row grace 20 s again; the 3 s pass is kept.
+- **Source Read Timeout default 15 s** (was 5): a source slow to send its first data is not cut; a hung one still ends after 15 s instead of never.
+- Kept from v036: the 90% prebuffer and the finer polling (the faster cold starts).
+- **Changed files:** `selfhosted/xc_agent_open/internal/agent/registry.go`, `client.go`; `Cli/Commands/FanoutSyncCommand.php`, `Domain/Stream/StreamProcess.php`, `Public/Views/admin/settings.php`, `Core/Localization/lang/en.ini`, `bin/install/database.sql`, `migrations/database/up/107_add_source_read_timeout.sql`, `Core/Config/ConstantsInitializer.php`.
+- **Install:** MAIN hotfix (includes v037's files) then `console.php db:migrate`; LB hotfix on each node.
+
+---
+
 ## v037 (2026-12-18)
 **A hung source connection no longer stalls an on-demand start for 11 s.**
 - Seen on BBC 1 FHD (DE, 18 Dec 15:18 UTC): ffmpeg connected to its source, got nothing, and waited until the stream monitor gave up on it 11 s later; the retry had its first segments in 0.27 s. ffmpeg had no read timeout: tested on DE against a source that accepts and never answers, it waited without end (18 s cut), and with `-rw_timeout 3000000` it ended in 3.1 s.

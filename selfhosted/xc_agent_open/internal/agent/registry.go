@@ -36,12 +36,13 @@ func validConnUUID(u string) bool {
 }
 
 const touchEvery = 10 * time.Second
-// fanoutGrace: a pid-0 viewer the fanout has not reported yet (the X-Accel
-// hand-over races the registration) is left this long. open-0.2.3: 5 s (was
-// 20 s from the last sighting, which held a viewer who had left ~20-25 s and
-// kept an on-demand stream running for it). One the fanout has reported is
-// closed once it is missing from fanoutMisses passes in a row.
-const fanoutGrace = 5 * time.Second
+// fanoutGrace: a pid-0 viewer the fanout has not reported yet is left this
+// long: its X-Accel hand-over to the fanout only comes once the stream has
+// started, and a slow on-demand start takes several seconds (open-0.2.4: 20 s
+// again; 0.2.3's 5 s could close a viewer whose stream was still starting).
+// One the fanout has reported is closed once it is missing from fanoutMisses
+// passes in a row (~2 s), which is what made instant-off quick.
+const fanoutGrace = 20 * time.Second
 
 // fanoutMisses: consecutive passes (reconcileEvery apart) a reported viewer
 // must be missing before it is closed.

@@ -1913,7 +1913,7 @@ use XcVm\Domain\Cluster\ReleaseCanary;
 								</label>
 
 								<div class="col-md-2">
-									<input type="text" inputmode="numeric" class="form-control text-center" id="source_read_timeout" name="source_read_timeout" value="<?= htmlspecialchars((string) ($rSettings["source_read_timeout"] ?? 5)) ?>">
+									<input type="text" inputmode="numeric" class="form-control text-center" id="source_read_timeout" name="source_read_timeout" value="<?= htmlspecialchars((string) ($rSettings["source_read_timeout"] ?? 15)) ?>">
 								</div>
 							</div>
 
