@@ -20,6 +20,7 @@ Versions are listed newest first.
 - Kept from v036: the 90% prebuffer and the finer polling (the faster cold starts).
 - **Changed files:** `selfhosted/xc_agent_open/internal/agent/registry.go`, `client.go`; `Cli/Commands/FanoutSyncCommand.php`, `Domain/Stream/StreamProcess.php`, `Public/Views/admin/settings.php`, `Core/Localization/lang/en.ini`, `bin/install/database.sql`, `migrations/database/up/107_add_source_read_timeout.sql`, `Core/Config/ConstantsInitializer.php`.
 - **Install:** MAIN hotfix (includes v037's files) then `console.php db:migrate`; LB hotfix on each node.
+- **LB package:** a hotfix on MAIN does not rebuild `bin/install/loadbalancer.tar.gz`, which new load balancers get from MAIN; Poland, installed from the panel on 18 Dec, got v032 that way. The package was rebuilt from MAIN's v038 tree on 18 Dec (22:16 UTC; checked: label v038, agent open-0.2.4, changed files identical to MAIN's). From now on every MAIN install also rebuilds it (`/root/rebuild_lb_package.py`) and checks its label.
 
 ---
 
