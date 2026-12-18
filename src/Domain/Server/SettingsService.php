@@ -115,6 +115,21 @@ class SettingsService {
 			$rEnv['nodes_https_ok'] = NodeRegistry::allActiveHaveFeature('https');
 		}
 		[$rValues, $rErrors] = ClusterSettings::normalize($rKeys, $rMain, $rCurrent, $rEnv);
+		if (array_key_exists('cluster_api_enabled', $rValues) && (int) $rValues['cluster_api_enabled'] === 0 && !empty($rCurrent['cluster_api_enabled'])) {
+			// XC_DM v035: a node whose database credentials were stripped has no
+			// legacy path to fall back to (its agent's stand-down needs them):
+			// the API stays on while any such node is enrolled. Every other node
+			// stands down to legacy by itself within about a minute.
+			try {
+				$rStripped = NodeRegistry::strippedServers();
+			} catch (\Throwable) {
+				$rStripped = [];
+			}
+			if ($rStripped !== []) {
+				unset($rValues['cluster_api_enabled']);
+				$rErrors[] = ['cluster_api_enabled', 'cluster_error_off_stripped'];
+			}
+		}
 		if (($rValues['cluster_api_enabled'] ?? 0) === 1 && empty($rCurrent['cluster_api_enabled'])) {
 			// Create the cluster root from php-fpm, so its files belong to the
 			// user that serves /cluster/v1/. Idempotent, and never a new root

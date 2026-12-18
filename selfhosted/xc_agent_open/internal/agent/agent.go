@@ -206,6 +206,67 @@ type Agent struct {
 	Reg     *Registry
 	DP      *DataPlane
 	helloed atomic.Bool
+
+	// Stand-down (open-0.2.2): MAIN's cluster API answers DISABLED (the
+	// admin switched it off). After StandDownAfter of that, a node that
+	// still holds MAIN's database credentials writes flows.json as mode 0,
+	// so its PHP works the legacy way until MAIN answers again.
+	disabledSince time.Time
+	standDown     atomic.Bool
+}
+
+// StandDownAfter: how long MAIN's DISABLED lasts before the node stands down.
+var StandDownAfter = 60 * time.Second
+
+// isDisabled: MAIN's cluster API is switched off (503 DISABLED).
+func isDisabled(err error) bool {
+	var d *Denial
+	return errors.As(err, &d) && d.Reason == "DISABLED"
+}
+
+// hasDBCredentials: the node's config.ini still holds MAIN's database
+// password (no strip_credentials yet), so the legacy path can run.
+func hasDBCredentials(home string) bool {
+	b, err := os.ReadFile(home + "config/config.ini")
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		k, v, ok := strings.Cut(l, "=")
+		if ok && strings.TrimSpace(k) == "password" {
+			v = strings.Trim(strings.TrimSpace(v), "\"'")
+			return v != ""
+		}
+	}
+	return false
+}
+
+// noteDisabled counts MAIN's DISABLED answers and stands the node down once
+// they have lasted StandDownAfter.
+func (a *Agent) noteDisabled() {
+	if a.disabledSince.IsZero() {
+		a.disabledSince = time.Now()
+	}
+	if a.standDown.Load() || time.Since(a.disabledSince) < StandDownAfter {
+		return
+	}
+	if !hasDBCredentials(a.Home) {
+		log.Printf("stand-down: MAIN's cluster API is off, but this node holds no database credentials: it stays in mode %d", a.S.Mode)
+		a.disabledSince = time.Now() // say it again after another StandDownAfter
+		return
+	}
+	a.standDown.Store(true)
+	a.writeFlows()
+	log.Printf("stand-down: MAIN's cluster API is off: the node works the legacy way (flows.json mode 0) until MAIN answers again")
+}
+
+// clearDisabled: MAIN answered; a stood-down node takes its mode back.
+func (a *Agent) clearDisabled() {
+	a.disabledSince = time.Time{}
+	if a.standDown.Swap(false) {
+		a.writeFlows()
+		log.Printf("stand-down over: MAIN's cluster API answers again: back to mode %d", a.S.Mode)
+	}
 }
 
 // ready: enrolled, and MAIN said hello with the lanes' cursors.
@@ -341,7 +402,12 @@ func contains(l []string, s string) bool {
 // writeFlows is config/cluster/flows.json: what PHP's NodeFlows reads.
 func (a *Agent) writeFlows() {
 	a.S.mu.Lock()
-	doc, _ := json.Marshal(map[string]any{"mode": a.S.Mode, "flows": a.S.Flows, "state": a.S.NodeState, "features": a.featuresLocked(),
+	mode, flows, state := a.S.Mode, a.S.Flows, a.S.NodeState
+	if a.standDown.Load() {
+		// Every flow off, as a legacy node: NodeFlows then runs the PHP paths.
+		mode, flows, state = 0, 0, "standby"
+	}
+	doc, _ := json.Marshal(map[string]any{"mode": mode, "flows": flows, "state": state, "stand_down": a.standDown.Load(), "features": a.featuresLocked(),
 		"node_uuid": a.S.NodeUUID, "server_id": a.S.ServerID, "agent_version": Version, "at": time.Now().Unix()})
 	a.S.mu.Unlock()
 	_ = WriteAtomic(a.Dir+"flows.json", doc, 0o640)
@@ -558,6 +624,7 @@ func (a *Agent) Run() int {
 			}
 		}
 		if err == nil {
+			a.clearDisabled()
 			backoff = time.Second
 			select {
 			case code := <-a.stop:
@@ -583,6 +650,9 @@ func (a *Agent) Run() int {
 			needHello = true
 			a.helloed.Store(false)
 			continue
+		}
+		if isDisabled(err) {
+			a.noteDisabled()
 		}
 		log.Printf("%v (retry in %s)", err, backoff)
 		select {

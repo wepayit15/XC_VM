@@ -11,6 +11,16 @@ Versions are listed newest first.
 
 ---
 
+## v035 (2026-12-18)
+**Switching the cluster off no longer breaks the load balancers.**
+- Switching the LB API (cluster) off while nodes were in mode 2 left them refused by MAIN (`503 DISABLED`) and still refusing MAIN's database: viewers already watching kept playing, but new plays and on-demand starts failed ("server offline"), seen on 18 Dec with Rete 4.
+- **Agent stand-down (xc_agent open-0.2.2):** when MAIN answers `DISABLED` for 60 s, a node that still holds MAIN's database credentials writes `flows.json` as mode 0 (state `standby`, every flow off), so its PHP works the legacy way (database, Redis, own caches) until MAIN answers again; then it takes its mode back by itself. Both are logged. A node without credentials (stripped) does not stand down.
+- **Panel guard:** the LB API cannot be switched off while any enrolled node has had its database credentials stripped (it would have no legacy path); the settings page says why.
+- **Changed files:** `selfhosted/xc_agent_open/internal/agent/agent.go`, `client.go` (version), new `standdown_test.go`; `Domain/Cluster/NodeRegistry.php` (`strippedServers`), `Domain/Server/SettingsService.php`, `Core/Localization/lang/en.ini`, `Core/Config/ConstantsInitializer.php`. The agent source's `cmd/xc_agent/main.go`, missing from the repository copy, is added.
+- **LBs need the new agent** (LB hotfix: `bin/xc_agent/xc_agent`, `bin/xc_agent/OPEN`); MAIN needs the main hotfix.
+
+---
+
 ## v034 (2026-12-18)
 **A new load balancer joins the cluster by itself.**
 - Since the self-hosted LB install was written (before the cluster existed), it installed every LB the legacy way and never reached upstream's cluster enrolment, so a new LB stayed out of the cluster with nothing in its log (seen with server 7 on 18 Dec, enrolled by hand).

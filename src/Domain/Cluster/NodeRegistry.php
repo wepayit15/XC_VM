@@ -146,6 +146,18 @@ final class NodeRegistry {
 	 * Do all the active nodes report a feature (their agent's `features` at
 	 * hello)? True with no active node at all: there is nobody to lose.
 	 */
+	/**
+	 * XC_DM v035: the servers of nodes that cannot work the legacy way without
+	 * the cluster API: their database credentials were stripped
+	 * (`db_revoked_at`). Switching the API off would leave them serving nothing.
+	 *
+	 * @return list<int>
+	 */
+	public static function strippedServers(): array {
+		self::db()->query("SELECT `server_id` FROM `cluster_nodes` WHERE `db_revoked_at` IS NOT NULL AND `state` IN ('active', 'quarantined') ORDER BY `server_id`;");
+		return array_map(static fn($rRow) => (int) $rRow['server_id'], self::db()->get_rows() ?: []);
+	}
+
 	public static function allActiveHaveFeature(string $rFeature): bool {
 		self::db()->query("SELECT `features` FROM `cluster_nodes` WHERE `state` = 'active';");
 		foreach (self::db()->get_rows() ?: [] as $rRow) {
