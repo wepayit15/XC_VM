@@ -1106,8 +1106,14 @@ class StreamProcess {
 		// a flaky upstream flaps the watchdog the same way whether or not it is
 		// on-demand. Guarded to HTTP(S): these options are http-protocol-only and a
 		// fatal "Option not found" error on udp/rtmp/file inputs.
+		// XC_DM v037: and a read timeout (source_read_timeout, seconds; 0 = none).
+		// Without one, a source that accepts the connection but sends nothing
+		// stalls ffmpeg until the monitor gives up on it (an on-demand start
+		// waited 11 s so); with it ffmpeg ends, and is restarted, after that
+		// long. Mid-stream, -reconnect turns the timeout into a reconnect.
+		$rReadTimeout = max(0, min(60, SettingsManager::getInt('source_read_timeout', 5)));
 		$rReconnect = (!$rLoopback && is_string($rSource) && preg_match('#^https?://#i', $rSource))
-			? '-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 '
+			? '-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 ' . ($rReadTimeout > 0 ? '-rw_timeout ' . ($rReadTimeout * 1000000) . ' ' : '')
 			: '';
 		// LLOD input flags: +discardcorrupt tolerates corrupt packets from the
 		// source, +nobuffer stops the demuxer holding back what it read during

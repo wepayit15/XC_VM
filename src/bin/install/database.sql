@@ -1619,6 +1619,7 @@ CREATE TABLE IF NOT EXISTS `settings` (
   `ignore_invalid_users` tinyint(4) DEFAULT '0',
   `on_demand_instant_off` tinyint(4) DEFAULT '0',
   `on_demand_instant_off_grace` int(11) DEFAULT '30',
+  `source_read_timeout` int(11) DEFAULT '5',
   `on_demand_failure_exit` tinyint(4) DEFAULT '0',
   `on_demand_wait_time` tinyint(4) DEFAULT '20',
   `playlist_from_mysql` tinyint(4) DEFAULT '0',
