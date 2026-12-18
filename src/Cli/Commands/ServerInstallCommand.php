@@ -13,7 +13,10 @@ use XcVm\Core\Proxy\ProxyArchiveUpdater;
 use XcVm\Core\Updates\GitHubReleases;
 use XcVm\Core\Updates\ReleaseAsset;
 use XcVm\Core\Updates\UpdateChannels;
+use XcVm\Domain\Cluster\ClusterAdmin;
+use XcVm\Domain\Cluster\NodeRegistry;
 use XcVm\Domain\Cluster\XcvtTargets;
+use XcVm\Core\Cluster\Crypto\ClusterCryptoFactory;
 use XcVm\Domain\Server\InstallCredentials;
 use XcVm\Domain\Server\ServerRepository;
 
@@ -601,10 +604,92 @@ class ServerInstallCommand implements CommandInterface {
 		}
 		echo "The node reaches MAIN's database and Redis\n";
 
+		// XC_DM v034: join the cluster, as upstream's install does (provisionCluster,
+		// then every flow, then mode 2), before the node is marked installed and
+		// takes viewers. Never fatal: a node that cannot join stays legacy and says why.
+		$this->joinClusterSelfHosted($rConn, $rRunSSH, $rSendFileSSH, $rServers, $rServerID, $db);
+
 		$db->query('UPDATE `servers` SET `status` = 1, `http_broadcast_port` = ?, `https_broadcast_port` = ?, `total_services` = ?, `serve_only` = 0 WHERE `id` = ?;', $rHTTPPort, $rHTTPSPort, $rServices, $rServerID);
 		@unlink($rInstallDir . $rServerID . '.json');
 		echo "Load balancer installed.\n";
 		return 0;
+	}
+
+	/**
+	 * XC_DM v034: the self-hosted LB install's cluster step. With the cluster
+	 * API on, the node is enrolled (LbInstallFlow::provisionCluster, with the
+	 * xc_agent its LB package ships: fanout_binary downloads nothing in this
+	 * build), its eight flows are switched on (flowsOn, as upstream's install
+	 * does) and it is moved to mode 2 once the mode gate allows it. The node
+	 * keeps the database grant this install gave it: removing it stays the
+	 * operator's later, separate step (strip_credentials, after 7 days).
+	 * Nothing here fails the install: each step that does not complete leaves
+	 * the node where it got to, legacy at worst, and the log says why.
+	 *
+	 * @param (callable(): void)|null $rPause Between two looks at the mode gate (tests).
+	 * @return int The mode the node ends in: 0 legacy, 1 or 2.
+	 */
+	public function joinClusterSelfHosted($rConn, callable $rRunSSH, callable $rSendFileSSH, array $rServers, int $rServerID, $db, ?callable $rPause = null): int {
+		$rPause ??= static function (): void {
+			sleep(5);
+		};
+		if (empty(SettingsManager::get('cluster_api_enabled'))) {
+			echo "Cluster API off: the node stays legacy\n";
+			return 0;
+		}
+		// This install gave the node MAIN's credentials, so it enrols as a
+		// credentialed node whatever lb_new_node_mode says (that setting's api
+		// install is credential-free, which this route does not build); mode 2
+		// is reached below, through the gate, instead.
+		$rWas = SettingsManager::get('lb_new_node_mode');
+		SettingsManager::update('lb_new_node_mode', 'legacy');
+		try {
+			$rGen = LbInstallFlow::nodeGen($rServerID);
+			$rOk = LbInstallFlow::provisionCluster($rConn, $rRunSSH, $rSendFileSSH, $rServers, $rServerID, $db, null, false, false, false);
+		} catch (\Throwable $rE) {
+			$rOk = false;
+			echo 'Cluster enrolment stopped: ' . $rE->getMessage() . "\n";
+		} finally {
+			SettingsManager::update('lb_new_node_mode', $rWas);
+		}
+		$rNode = NodeRegistry::byServer($rServerID);
+		if (!$rOk || $rNode === null || (int) $rNode['gen'] <= $rGen) {
+			echo "The node did not join the cluster: it stays legacy (enrol it later from Cluster Nodes)\n";
+			return 0;
+		}
+		$rFlows = LbInstallFlow::flowsOn($rServerID, $rGen);
+		if ($rFlows !== '') {
+			echo $rFlows . "\n";
+		}
+		$rNode = NodeRegistry::byServer($rServerID);
+		if ($rNode === null || ((int) $rNode['flows'] & ClusterAdmin::MODE2_FLOWS) !== ClusterAdmin::MODE2_FLOWS) {
+			echo "The node is in the cluster in mode 1; not every flow is on, so it stays there (Cluster Nodes)\n";
+			return 1;
+		}
+		try {
+			$rCrypto = ClusterCryptoFactory::create();
+		} catch (\Throwable $rE) {
+			echo 'The node stays in mode 1: ' . $rE->getMessage() . "\n";
+			return 1;
+		}
+		$rMainID = (int) array_key_first(array_filter($rServers, static fn($s) => !empty($s['is_main'])));
+		// The gate waits for the node's own report that it serves its streams
+		// locally (its first audit after the flows), so a few looks.
+		$rWhy = '';
+		for ($rLook = 0; $rLook < 60; $rLook++) {
+			$rOut = ClusterAdmin::act($rCrypto, ['cluster_action' => 'mode_up', 'server_id' => $rServerID, 'mode' => 1], $rServers, $rMainID, SettingsManager::getAll(), null);
+			if (($rOut['type'] ?? '') === 'success') {
+				echo "The node is in cluster mode 2: it no longer connects to MAIN's database or Redis\n";
+				return 2;
+			}
+			$rWhy = (string) ($rOut['message'] ?? '');
+			if (in_array($rWhy, ['cluster_mode_moved', 'cluster_mode_unknown', 'cluster_not_enrolled'], true)) {
+				break;
+			}
+			$rPause();
+		}
+		echo 'The node is in the cluster in mode 1, with every flow on; mode 2 was not allowed yet (' . $rWhy . '): move it from Cluster Nodes' . "\n";
+		return 1;
 	}
 
 	private function updateSystemAndInstallPackages($rConn, callable $rRunSSH, array $rPackages, int $rType): void {

@@ -11,6 +11,17 @@ Versions are listed newest first.
 
 ---
 
+## v034 (2026-12-18)
+**A new load balancer joins the cluster by itself.**
+- Since the self-hosted LB install was written (before the cluster existed), it installed every LB the legacy way and never reached upstream's cluster enrolment, so a new LB stayed out of the cluster with nothing in its log (seen with server 7 on 18 Dec, enrolled by hand).
+- Now, when the cluster API is on, the self-hosted LB install, before marking the node installed: enrols it (upstream's `LbInstallFlow::provisionCluster`, with the open `xc_agent` the LB package ships; nothing is downloaded), switches its eight flows on (upstream's `flowsOn`), and moves it to cluster mode 2 once the mode gate allows (root's pin, the node heard, its streams served locally; up to 5 minutes). Each step is in the install log.
+- Never fatal: a node that cannot enrol stays legacy, one whose gate does not open stays in mode 1 with its flows on, and the log says why. With the cluster API off nothing changes.
+- The node keeps the database credentials the install gives it (the setting's credential-free api install is not built by this route); removing them stays the separate, irreversible step after 7 days in mode 2.
+- **Changed files:** `Cli/Commands/ServerInstallCommand.php`, `Core/Config/ConstantsInitializer.php`.
+- **Tested** in the sandbox with a fresh node (agent from source, MAIN's cluster API on the local router): enrolled, all eight flows on, root pin ready; the last gate (streams served locally) needs a node with the panel tree, which the sandbox node lacks.
+
+---
+
 ## v033 (2026-12-17)
 **Provider Streams window: Import and Copy URL.**
 - The Provider Streams window opened from the providers list (the streams count, or the list button) showed only "scan source". Each row now also has **Import** (opens Add Stream with the name, source URL and logo filled in) and **Copy URL**, as the provider's edit page already had. The URL is built the same way (scheme, host, port, the provider's login, the HLS or TS extension). Shown to admins with the add-stream permission only. Copy works on a plain-HTTP panel too (a fallback when the browser's clipboard API is unavailable).
