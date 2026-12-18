@@ -46,11 +46,21 @@ use XcVm\Streaming\Fanout\FanoutMode;
 class FanoutSyncCommand implements CommandInterface {
 	use DaemonTrait;
 
-	/** Seconds a pid=0 row must exist before it can be reconciled (connect race). */
-	private const GRACE = 20;
+	/**
+	 * Seconds a pid=0 row must exist before it can be reconciled (connect race).
+	 * XC_DM v036: 8 (was 20): the daemon has a viewer within milliseconds of
+	 * the X-Accel hand-over, and on-demand instant-off waited on this.
+	 */
+	private const GRACE = 8;
 
-	/** Reconcile interval, seconds. */
-	private const INTERVAL = 10;
+	/**
+	 * Seconds a daemon viewer with no row must stay so before it is dropped
+	 * (dropOrphans): kept at 20, a drop ends a viewer's playback.
+	 */
+	private const ORPHAN_GRACE = 20;
+
+	/** Reconcile interval, seconds. XC_DM v036: 3 (was 10): a viewer who left is closed sooner. */
+	private const INTERVAL = 3;
 
 	/**
 	 * Seconds between two divergence reports sent to MAIN (conn.divergence,
@@ -239,7 +249,7 @@ class FanoutSyncCommand implements CommandInterface {
 				continue;
 			}
 			$rSince = $this->rOrphanSince[$rUUID] ?? $rNow;
-			if ($rNow - $rSince >= self::GRACE) {
+			if ($rNow - $rSince >= self::ORPHAN_GRACE) {
 				echo 'Dropping daemon viewer without a connection row: ' . $rUUID . "\n";
 				$rDrop($rUUID);
 				$rDropped[] = $rUUID;

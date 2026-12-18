@@ -263,10 +263,12 @@ if ($rChannelInfo) {
 			if (!file_exists($rPlaylist)) {
 				$rFirstTS = STREAMS_PATH . $rStreamID . "_0.ts";
 				$rFirstAlt = STREAMS_PATH . $rStreamID . "_0.m4s";
-				$maxRetries = intval($rSettings["on_demand_wait_time"]) * 10;
+				// XC_DM v036: looked for every 25 ms (was 100), the same total wait:
+				// an on-demand start is served the moment its first segment appears.
+				$maxRetries = intval($rSettings["on_demand_wait_time"]) * 40;
 
 				// Use async file monitoring instead of busy-wait loop
-				$foundFile = AsyncFileOperations::awaitAnyFileExists([$rFirstTS, $rFirstAlt], $maxRetries, 100);
+				$foundFile = AsyncFileOperations::awaitAnyFileExists([$rFirstTS, $rFirstAlt], $maxRetries, 25);
 
 				if (!$foundFile) {
 					generateError("WAIT_TIME_EXPIRED");
@@ -610,12 +612,16 @@ if ($rChannelInfo) {
 				// appears. Bounded by on_demand_wait_time. Clients only.
 				if ($rChannelInfo["on_demand"] == 1 && !$rUserInfo["is_restreamer"] && $rPrebuffer > 0) {
 					$rBufferDeadline = time() + max(1, intval($rSettings["on_demand_wait_time"]));
+					// XC_DM v036: 10% short of the prebuffer counts as there (a source
+					// cutting 1.92 s segments under a 2 s prebuffer waited a whole
+					// second segment, ~2 s, for 0.08 s of video), looked at every
+					// 50 ms (was 200).
 					while (
-						SegmentReader::playlistBufferedSeconds($rPlaylist) < $rPrebuffer
+						SegmentReader::playlistBufferedSeconds($rPlaylist) < $rPrebuffer * 0.9
 						&& time() < $rBufferDeadline
 						&& ProcessManager::isStreamAlive($rChannelInfo["pid"], $rStreamID)
 					) {
-						AsyncFileOperations::efficientSleep(200000);
+						AsyncFileOperations::efficientSleep(50000);
 					}
 				}
 

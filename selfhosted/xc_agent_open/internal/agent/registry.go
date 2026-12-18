@@ -36,7 +36,20 @@ func validConnUUID(u string) bool {
 }
 
 const touchEvery = 10 * time.Second
-const fanoutGrace = 20 * time.Second
+// fanoutGrace: a pid-0 viewer the fanout has not reported yet (the X-Accel
+// hand-over races the registration) is left this long. open-0.2.3: 5 s (was
+// 20 s from the last sighting, which held a viewer who had left ~20-25 s and
+// kept an on-demand stream running for it). One the fanout has reported is
+// closed once it is missing from fanoutMisses passes in a row.
+const fanoutGrace = 5 * time.Second
+
+// fanoutMisses: consecutive passes (reconcileEvery apart) a reported viewer
+// must be missing before it is closed.
+const fanoutMisses = 2
+
+// reconcileEvery: how often the fanout's viewers are compared (open-0.2.3:
+// 1 s, was 5 s; one GET on the local control socket).
+const reconcileEvery = time.Second
 
 // endedKeep: how long an ended record stays. MAIN's cron:users deletes an
 // ended row after 300 s (sending the node nothing), so past that the
@@ -52,6 +65,8 @@ type Registry struct {
 	recs    map[string]rec
 	touched map[string]time.Time // last upsert MAIN got for a touch-only change
 	seen    map[string]time.Time // when a pid-0 viewer was last seen by the fanout (or registered)
+	fseen   map[string]bool      // the fanout has reported this viewer at least once
+	misses  map[string]int       // consecutive passes a reported viewer was missing
 	ended   map[string]time.Time // when a record was first seen ended
 	dirty   bool
 	offline string // lb_offline_admission: local | allow | deny
@@ -60,7 +75,7 @@ type Registry struct {
 }
 
 func NewRegistry(a *Agent) *Registry {
-	r := &Registry{a: a, recs: map[string]rec{}, touched: map[string]time.Time{}, seen: map[string]time.Time{}, ended: map[string]time.Time{}, offline: "local", admits: map[string]int64{}}
+	r := &Registry{a: a, recs: map[string]rec{}, touched: map[string]time.Time{}, seen: map[string]time.Time{}, fseen: map[string]bool{}, misses: map[string]int{}, ended: map[string]time.Time{}, offline: "local", admits: map[string]int64{}}
 	if b, err := os.ReadFile(a.Dir + "registry.snap"); err == nil {
 		var m map[string]rec
 		if json.Unmarshal(b, &m) == nil {
@@ -683,13 +698,29 @@ func (r *Registry) reconcile() {
 	for u, y := range r.recs {
 		if have[u] {
 			r.seen[u] = now
+			r.fseen[u] = true
+			delete(r.misses, u)
 			continue
 		}
 		if !open(y) || intv(y["pid"]) != 0 || str(y["container"]) == "hls" {
 			continue
 		}
-		if now.Sub(r.seen[u]) > fanoutGrace {
+		if r.fseen[u] {
+			// Reported before, gone now: the viewer left (or the fanout restarted,
+			// which ends its viewers too).
+			r.misses[u]++
+			if r.misses[u] >= fanoutMisses {
+				gone = append(gone, u)
+			}
+		} else if now.Sub(r.seen[u]) > fanoutGrace {
 			gone = append(gone, u)
+		}
+	}
+	// Forget the bookkeeping of records that are gone or no longer open.
+	for u := range r.fseen {
+		if y, ok := r.recs[u]; !ok || !open(y) {
+			delete(r.fseen, u)
+			delete(r.misses, u)
 		}
 	}
 	r.mu.Unlock()
@@ -729,11 +760,11 @@ func (r *Registry) prune(now time.Time) int {
 func (r *Registry) Run() {
 	go r.saver()
 	for i := 0; ; i++ {
-		time.Sleep(5 * time.Second)
+		time.Sleep(reconcileEvery)
 		if r.a.ready() && r.a.flowOn(FlowConnections) {
 			r.reconcile()
 		}
-		if i%12 == 0 {
+		if i%60 == 0 {
 			if n := r.prune(time.Now()); n > 0 {
 				log.Printf("registry: %d ended record(s) dropped", n)
 			}
