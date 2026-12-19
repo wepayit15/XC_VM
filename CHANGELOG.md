@@ -11,6 +11,16 @@ Versions are listed newest first.
 
 ---
 
+## v042 (2026-12-19)
+**On-demand starts no longer run ffprobe each time.**
+- After v041 (19 Dec), MT: NET TV cold starts were 0.8-1.0 s in 4 of 9 runs and 3-5.8 s in the others. Traced on DE 2: the stream's PHP monitor ran ffprobe on the source before launching ffmpeg, 0.06-6.2 s; by hand the same probe took 3.2 s and 6.2 s on NET TV HD and 0.2 s / 5.1 s on UK: ITV 2 HD (it often reads its whole 5 s analyze window). The open fanout daemon does not supervise encoders (`accepting: false`), so every on-demand start goes through the PHP monitor, and its probe cache was used only within 300 s.
+  - **`Domain/Stream/StreamProcess.php`:** an on-demand start reuses its source's cached probe for 24 h (always-on restarts keep 300 s). A start that fails three times probes again, and editing a source clears its cache.
+  - **Fix:** a first probe was never cached: with no cache file, `$rFromCache` stayed true, so the write below was skipped and every later start probed again. A start that probes now always writes its result.
+- **Changed files:** `Domain/Stream/StreamProcess.php`, `Core/Config/ConstantsInitializer.php`.
+- **Install:** MAIN hotfix, rebuild MAIN's LB package; LB hotfix on each node (`php -l`; no restart: each monitor is a new PHP process).
+
+---
+
 ## v041 (2026-12-19)
 **On-demand TS starts no longer wait for the first HLS segment.**
 - Seen on MT: NET TV HD / NET TV B (DE 2, 19 Dec): cold starts took 4-10 s where UK: ITV 2 HD took ~1.3 s. Measured on a cold start: the fanout daemon had the stream's data 0.32 s after the monitor started, but `live.php` handed the TS viewer over only when `23_0.ts` appeared, at 5.54 s (first byte 6.1 s). ffmpeg writes that file when it closes its first HLS segment, at the source's second keyframe; NET TV sends a keyframe every 10 s (ITV 2: every 1-2 s), so its viewers waited 5-10 s for a file they are not served from. Not the cause (checked): the source (first keyframe in 0.2 s), Odin's `/probe/` (404 in 0.01 s), ffprobe (0.15-0.3 s), the 1.5 MB probesize.

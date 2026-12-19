@@ -3063,7 +3063,16 @@ class StreamProcess {
 						break;
 					}
 
-					if ($rFromCache && file_exists(CACHE_TMP_PATH . md5($rSource)) && time() - filemtime(CACHE_TMP_PATH . md5($rSource)) <= 300) {
+					// XC_DM v041: an on-demand start reuses its source's last probe for
+					// 24 h (was 300 s, as for an always-on restart). Every cold start
+					// otherwise ran ffprobe before ffmpeg, and that probe often reads its
+					// whole analyze window: 3-6 s measured on MT: NET TV (10 s GOP), up to
+					// 5 s on UK: ITV 2 HD, while the viewer waits. The codecs of a source
+					// rarely change; a start that fails three times probes again
+					// ($rFromCache is false from the third call), and an edited source
+					// clears its cache (deleteCache).
+					$rProbeTTL = !empty($rStream['server_info']['on_demand']) ? 86400 : 300;
+					if ($rFromCache && file_exists(CACHE_TMP_PATH . md5($rSource)) && time() - filemtime(CACHE_TMP_PATH . md5($rSource)) <= $rProbeTTL) {
 						// Cache key must match the write below and the existence check
 						// above (both md5($rSource)); reading md5($rStreamSource) here
 						// fetched a different file, so the cache always missed.
@@ -3075,8 +3084,11 @@ class StreamProcess {
 							break;
 						}
 					} else {
-						// A stale cache entry means a fresh probe, and a write of its result below.
-						$rFromCache = $rFromCache && !file_exists(CACHE_TMP_PATH . md5($rSource));
+						// No usable cache entry (stale, or none yet): a fresh probe, and a write
+						// of its result below. XC_DM v041: was `$rFromCache && !file_exists()`,
+						// which stayed true when there was no entry at all, so a first probe was
+						// never written and every later start probed again.
+						$rFromCache = false;
 					}
 
 					if (!$rStream['server_info']['on_demand'] || !$rLLOD) {
