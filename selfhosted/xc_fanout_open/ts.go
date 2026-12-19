@@ -1,7 +1,5 @@
 package main
 
-import "time"
-
 // MPEG-TS helpers: just enough of ISO/IEC 13818-1 to find the program tables,
 // the video PID, keyframes and PTS — what joining a viewer cleanly and cutting
 // HLS segments needs. Packets are never rewritten.
@@ -16,8 +14,7 @@ type tsInfo struct {
 	pmt      []byte
 	// sawClean: a keyframe carrying its parameter sets has been seen (open-1.1.6).
 	// From then on only such keyframes are join points: see stream.go.
-	sawClean   bool
-	firstKeyAt time.Time // the feed's first flagged keyframe
+	sawClean bool
 }
 
 func pid(p []byte) int         { return int(p[1]&0x1f)<<8 | int(p[2]) }

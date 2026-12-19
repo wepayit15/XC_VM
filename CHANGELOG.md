@@ -11,16 +11,6 @@ Versions are listed newest first.
 
 ---
 
-## v044 (2026-12-19)
-**v043's fix completed for cold starts and HLS. v043 was never installed; use this one.**
-- v043 dropped parameter-less keyframes as join points only once the feed had shown a clean one. The case caught at 11:46 UTC was a cold start whose *first* flagged keyframe was a recovery-point frame, so v043 would still have started that viewer there.
-  - **xc_fanout open-1.1.7:** a flagged keyframe without parameter sets is never a viewer's start, and never the start of an HLS segment, unless the feed has shown no clean keyframe for 3 s since its first keyframe (`dirtyWait`; a source that never sends SPS/PPS with its keyframes still starts, 3 s later). Running channels are not slowed: the ring holds the last seconds and a viewer starts on the newest clean keyframe. A cold start that lands on a recovery-point frame waits for the next IDR (on UK: ITV 2 FHD at most ~2 s) instead of playing sound with no picture for that time or longer.
-  - Tests: `joinpoint_test.go`, 6 cases (cold start waits for a clean keyframe; dirty-only feed starts after the wait; first HLS segment starts clean).
-- **Changed files:** `selfhosted/xc_fanout_open/stream.go`, `ts.go`, `main.go`, `joinpoint_test.go`; `Core/Config/ConstantsInitializer.php`.
-- **Install:** as v043 (MAIN hotfix, rebuild MAIN's LB package; LB hotfix on each node, then restart `xc_fanout`; its viewers reconnect).
-
----
-
 ## v043 (2026-12-19)
 **Fix: viewers could start on a frame without SPS/PPS, giving sound but no picture on some boxes.**
 - Reported (19 Dec): "sometimes sound and no picture on the smart STB and other players". The hourly A/V check caught it on UK: ITV 2 FHD (DE, 11:46 UTC): the first frame flagged as a keyframe had no SPS/PPS and no IDR (only an SEI recovery point). Listing that stream's keyframes over 12 s: 11 flagged, 7 IDR with SPS/PPS every 2 s, 4 open-GOP recovery-point I-frames (0.2, 4.1, 8.1, 11.2 s) with neither. ffmpeg sets random_access_indicator on both kinds; the fanout used it as the join point for new viewers, the HLS segment cut and the ring trim. A viewer started on a recovery-point frame gets the audio at once and no decodable picture until the next IDR; some STB decoders stay black.
