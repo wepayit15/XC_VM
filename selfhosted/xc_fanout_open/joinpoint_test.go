@@ -108,7 +108,69 @@ func TestFeedWithoutParamSetsStillJoins(t *testing.T) {
 	s.packet(patPkt())
 	s.packet(pmtPkt(0x1b))
 	s.packet(pkt(0x100, true, true, videoPES(9, 6, 1)))
+	s.ts.firstKeyAt = time.Now().Add(-dirtyWait - time.Second)
 	if _, ok := s.joinPoint(0); !ok {
 		t.Fatal("a feed with no parameter sets at its keyframes has no join point")
+	}
+}
+
+// Cold start whose first flagged keyframe is a recovery-point frame: no join
+// point until a clean keyframe comes; then the clean one.
+func TestColdStartWaitsForCleanKeyframe(t *testing.T) {
+	d := &Daemon{streams: map[int]*Stream{}, ingests: map[int]*ingestListener{}}
+	d.conf.Store(Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, ChunkBytes: 12032, MaxGopBytes: 10528000})
+	s := newStream(d, 1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.packet(patPkt())
+	s.packet(pmtPkt(0x1b))
+	s.packet(pkt(0x100, true, true, videoPES(9, 6, 1))) // recovery-point first
+	s.packet(pkt(0x100, true, false, videoPES(9, 1)))
+	if seq, ok := s.joinPoint(0); ok {
+		t.Fatalf("joined at %d, a keyframe without SPS/PPS", seq)
+	}
+	s.packet(pkt(0x100, true, true, videoPES(9, 7, 8, 6, 5))) // clean
+	seq, ok := s.joinPoint(0)
+	if !ok || !s.chunks[len(s.chunks)-1].key || seq != s.chunks[len(s.chunks)-1].seq {
+		t.Fatalf("join %d ok %v, want the clean keyframe's chunk", seq, ok)
+	}
+}
+
+// A feed with only parameter-less keyframes still starts after dirtyWait.
+func TestDirtyOnlyFeedJoinsAfterWait(t *testing.T) {
+	d := &Daemon{streams: map[int]*Stream{}, ingests: map[int]*ingestListener{}}
+	d.conf.Store(Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, ChunkBytes: 12032, MaxGopBytes: 10528000})
+	s := newStream(d, 1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.packet(patPkt())
+	s.packet(pmtPkt(0x1b))
+	s.packet(pkt(0x100, true, true, videoPES(9, 6, 1)))
+	if _, ok := s.joinPoint(0); ok {
+		t.Fatal("joined a dirty keyframe before dirtyWait")
+	}
+	s.ts.firstKeyAt = time.Now().Add(-dirtyWait - time.Second)
+	if _, ok := s.joinPoint(0); !ok {
+		t.Fatal("a feed with no parameter sets never starts")
+	}
+}
+
+// The first HLS segment of a cold feed does not start on a parameter-less keyframe.
+func TestFirstSegmentStartsClean(t *testing.T) {
+	d := &Daemon{streams: map[int]*Stream{}, ingests: map[int]*ingestListener{}}
+	d.conf.Store(Config{PrebufferMaxSec: 12, HlsTargetSec: 6, HlsWindow: 6, ChunkBytes: 12032, MaxGopBytes: 10528000})
+	s := newStream(d, 1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.packet(patPkt())
+	s.packet(pmtPkt(0x1b))
+	s.packet(pkt(0x100, true, true, videoPES(9, 6, 1)))
+	s.packet(pkt(0x100, true, false, videoPES(9, 1)))
+	if len(s.segBuf) != 0 {
+		t.Fatal("HLS segment started on a keyframe without SPS/PPS")
+	}
+	s.packet(pkt(0x100, true, true, videoPES(9, 7, 8, 6, 5)))
+	if len(s.segBuf) == 0 {
+		t.Fatal("HLS segment did not start on the clean keyframe")
 	}
 }

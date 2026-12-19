@@ -13,11 +13,16 @@ import (
 // chunk is a run of TS packets in the live ring. A chunk that starts at a
 // video keyframe is a join point for a new viewer.
 type chunk struct {
-	seq  int64
-	data []byte
-	key  bool
-	at   time.Time
+	seq   int64
+	data  []byte
+	key   bool
+	dirty bool // open-1.1.6: a flagged keyframe without parameter sets (see joinPoint)
+	at    time.Time
 }
+
+// dirtyWait: how long a feed that has shown no keyframe with parameter sets
+// may go before its other flagged keyframes are used as join points anyway.
+const dirtyWait = 3 * time.Second
 
 // segment is one in-RAM HLS segment (PAT+PMT first, keyframe-aligned).
 type segment struct {
@@ -181,7 +186,7 @@ func (s *Stream) packet(p []byte) {
 		s.ts.pmt = append(s.ts.pmt[:0], p...)
 	}
 
-	key := false
+	key, dirty := false, false
 	var pts int64
 	hasPTS := false
 	if s.ts.videoPID >= 0 && pp == s.ts.videoPID && pusi(p) {
@@ -195,6 +200,11 @@ func (s *Stream) packet(p []byte) {
 				s.ts.sawClean = true
 			} else if s.ts.sawClean {
 				key = false
+			} else {
+				dirty = true // no clean keyframe seen yet: kept, but no join point for dirtyWait
+			}
+			if key && s.ts.firstKeyAt.IsZero() {
+				s.ts.firstKeyAt = time.Now()
 			}
 		}
 	}
@@ -203,7 +213,7 @@ func (s *Stream) packet(p []byte) {
 
 	// ── live ring ──
 	if s.cur == nil || key || len(s.cur.data)+tsPacket > cfg.ChunkBytes || (audioOnly && now.Sub(s.cur.at) > time.Second) {
-		s.cur = &chunk{seq: s.nextSeq, key: key || audioOnly, at: now, data: make([]byte, 0, cfg.ChunkBytes)}
+		s.cur = &chunk{seq: s.nextSeq, key: key || audioOnly, dirty: dirty, at: now, data: make([]byte, 0, cfg.ChunkBytes)}
 		s.nextSeq++
 		s.chunks = append(s.chunks, s.cur)
 		s.trimRing(now, cfg)
@@ -267,6 +277,10 @@ func (s *Stream) packet(p []byte) {
 	if len(s.segBuf) == 0 {
 		if !(key || audioOnly) {
 			return // a segment starts at a keyframe
+		}
+		// open-1.1.6: nor on one without parameter sets while a clean one may still come
+		if dirty && !(!s.ts.firstKeyAt.IsZero() && now.Sub(s.ts.firstKeyAt) >= dirtyWait) {
+			return
 		}
 		s.segStart, s.segPTS, s.segHasPTS = now, pts, hasPTS
 		s.segDisc, s.discNext = s.discNext, false
@@ -409,9 +423,12 @@ func (s *Stream) joinPoint(prebuffer int) (int64, bool) {
 	min := time.Duration(want * float64(time.Second))
 	now := time.Now()
 	newest, oldest := int64(-1), int64(-1)
+	// open-1.1.6: a keyframe without parameter sets is no start for a viewer
+	// (sound, no picture), unless the feed has shown none with them for dirtyWait.
+	dirtyOK := !s.ts.sawClean && !s.ts.firstKeyAt.IsZero() && now.Sub(s.ts.firstKeyAt) >= dirtyWait
 	for i := len(s.chunks) - 1; i >= 0; i-- {
 		c := s.chunks[i]
-		if !c.key {
+		if !c.key || (c.dirty && !dirtyOK) {
 			continue
 		}
 		if newest < 0 {
