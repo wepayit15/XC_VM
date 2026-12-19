@@ -187,6 +187,16 @@ func (s *Stream) packet(p []byte) {
 	if s.ts.videoPID >= 0 && pp == s.ts.videoPID && pusi(p) {
 		pts, hasPTS = pesPTS(p)
 		key = randomAccess(p) || nalKeyframe(p, s.ts.vType)
+		// open-1.1.6: once the feed has shown a keyframe with its parameter sets,
+		// only those are join points (viewer start, HLS segment cut, ring trim).
+		// A feed that never repeats them keeps every flagged keyframe, as before.
+		if key {
+			if carriesParamSets(p, s.ts.vType) {
+				s.ts.sawClean = true
+			} else if s.ts.sawClean {
+				key = false
+			}
+		}
 	}
 	now := time.Now()
 	audioOnly := s.ts.videoPID < 0 && s.ts.pmtPID >= 0 && pusi(p) && pp != 0 && pp != s.ts.pmtPID

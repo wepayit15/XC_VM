@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.1.5"
+const version = "open-1.1.6"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
