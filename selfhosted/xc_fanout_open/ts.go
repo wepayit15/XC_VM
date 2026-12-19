@@ -12,9 +12,6 @@ type tsInfo struct {
 	vType    byte // stream_type of the video PID (0x1b H.264, 0x24 HEVC, 0x02 MPEG-2 …)
 	pat      []byte
 	pmt      []byte
-	// sawClean: a keyframe carrying its parameter sets has been seen (open-1.1.6).
-	// From then on only such keyframes are join points: see stream.go.
-	sawClean bool
 }
 
 func pid(p []byte) int         { return int(p[1]&0x1f)<<8 | int(p[2]) }
@@ -157,52 +154,6 @@ func nalKeyframe(p []byte, st byte) bool {
 			if n == 0xb3 {
 				return true
 			}
-		}
-	}
-	return false
-}
-
-// carriesParamSets reports whether a video PES's first packet holds what a
-// decoder needs to start from it: SPS for H.264 (NAL 7), VPS/SPS for HEVC (32,
-// 33), a sequence header for MPEG-2. open-1.1.6: an encoder flags open-GOP
-// recovery-point I-frames as keyframes too (random_access_indicator set, SEI
-// recovery point, no SPS/PPS, no IDR: seen on UK: ITV 2 FHD, 4 of 11 keyframes
-// in 12 s). A viewer started there gets sound at once and no picture until the
-// next IDR, and some STB decoders stay black.
-func carriesParamSets(p []byte, st byte) bool {
-	off := payloadStart(p)
-	if off < 0 || off+9 > tsPacket {
-		return false
-	}
-	b := p[off:]
-	if b[0] != 0 || b[1] != 0 || b[2] != 1 {
-		return false
-	}
-	hdr := 9 + int(b[8])
-	if hdr >= len(b) {
-		return false
-	}
-	es := b[hdr:]
-	for i := 0; i+3 < len(es); i++ {
-		if es[i] != 0 || es[i+1] != 0 || es[i+2] != 1 {
-			continue
-		}
-		n := es[i+3]
-		switch st {
-		case 0x1b:
-			if n&0x1f == 7 {
-				return true
-			}
-		case 0x24:
-			if t := (n >> 1) & 0x3f; t == 32 || t == 33 {
-				return true
-			}
-		case 0x01, 0x02:
-			if n == 0xb3 {
-				return true
-			}
-		default:
-			return true // a codec not inspected here: trust the flag, as before
 		}
 	}
 	return false

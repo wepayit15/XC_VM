@@ -11,15 +11,6 @@ Versions are listed newest first.
 
 ---
 
-## v043 (2026-12-19)
-**Fix: viewers could start on a frame without SPS/PPS, giving sound but no picture on some boxes.**
-- Reported (19 Dec): "sometimes sound and no picture on the smart STB and other players". The hourly A/V check caught it on UK: ITV 2 FHD (DE, 11:46 UTC): the first frame flagged as a keyframe had no SPS/PPS and no IDR (only an SEI recovery point). Listing that stream's keyframes over 12 s: 11 flagged, 7 IDR with SPS/PPS every 2 s, 4 open-GOP recovery-point I-frames (0.2, 4.1, 8.1, 11.2 s) with neither. ffmpeg sets random_access_indicator on both kinds; the fanout used it as the join point for new viewers, the HLS segment cut and the ring trim. A viewer started on a recovery-point frame gets the audio at once and no decodable picture until the next IDR; some STB decoders stay black.
-  - **xc_fanout open-1.1.6:** once a feed has shown a keyframe carrying its parameter sets (H.264 SPS, HEVC VPS/SPS, MPEG-2 sequence header), only such keyframes are join points. A feed that never repeats them keeps every flagged keyframe, as before (it still starts). New tests `joinpoint_test.go` (they fail on 1.1.5).
-- **Changed files:** `selfhosted/xc_fanout_open/ts.go`, `stream.go`, `main.go`, `joinpoint_test.go`; `Core/Config/ConstantsInitializer.php`.
-- **Install:** MAIN hotfix, rebuild MAIN's LB package; LB hotfix on each node, then restart `xc_fanout` (its viewers reconnect; do it on a node with few viewers first).
-
----
-
 ## v042 (2026-12-19)
 **On-demand starts no longer run ffprobe each time.**
 - After v041 (19 Dec), MT: NET TV cold starts were 0.8-1.0 s in 4 of 9 runs and 3-5.8 s in the others. Traced on DE 2: the stream's PHP monitor ran ffprobe on the source before launching ffmpeg, 0.06-6.2 s; by hand the same probe took 3.2 s and 6.2 s on NET TV HD and 0.2 s / 5.1 s on UK: ITV 2 HD (it often reads its whole 5 s analyze window). The open fanout daemon does not supervise encoders (`accepting: false`), so every on-demand start goes through the PHP monitor, and its probe cache was used only within 300 s.
