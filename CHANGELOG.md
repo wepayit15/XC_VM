@@ -11,6 +11,15 @@ Versions are listed newest first.
 
 ---
 
+## v040 (2026-12-19)
+**Fix: an HLS viewer who left kept its on-demand stream running.**
+- Seen on DE 2 (19 Dec 05:20 UTC): MT: NET TV B and NET TV HD ran for minutes with nobody watching. The agent's registry still held an HLS viewer for each (user 64), its last playlist request 381 s old; MAIN had already ended its own row (its 30 s rule), so the panel showed 0 viewers, but the Ondemand daemon counts the node's agent registry (`NodeStreams::viewers`) and kept the stream. In mode 2 nothing ended an HLS record on the node: XC_VM's design gives that to the agent (`hls_reaper`, HlsReaping), which the open agent did not do. TS viewers were not affected (the fanout reconcile closes them).
+  - **xc_agent open-0.2.6:** an open HLS record whose `hls_last_read` has not changed for 30 s (the agent's clock, as the legacy reaper's STALE_AFTER) is ended: P0 `conn.close` to MAIN, and the record is kept here ended (a late playlist request is not resumed; pruned after 300 s). Timeshift HLS viewers are ended the same way, as before on MAIN. The agent does not claim `hls_reaper`, so MAIN keeps its own 30 s rule for its rows. New test `hlsreap_test.go`.
+- **Changed files:** `selfhosted/xc_agent_open/internal/agent/registry.go`, `client.go`, `hlsreap_test.go`; `Core/Config/ConstantsInitializer.php`.
+- **Install:** MAIN hotfix, rebuild MAIN's LB package; LB hotfix on each node, then restart `xc_agent`.
+
+---
+
 ## v039 (2026-12-19)
 **Fix: the agent leaked one socket a second, filling RAM on the load balancers.**
 - Seen on DE (19 Dec 04:52 UTC): `xc_agent` at 1.1 GB with 47,014 open sockets after 13 h, about one per second of uptime; DE 2 the same and Poland in proportion. DE (3.8 GB, no swap) had 0.66 GB left. Cause: the agent's client for the fanout's control socket built a new HTTP transport on every call. Since v036 the agent asks the fanout every second, and each transport left an idle keep-alive connection open for ever (the fanout's control server had no idle timeout either). The data-plane parent relay had the same pattern, once per relayed request.

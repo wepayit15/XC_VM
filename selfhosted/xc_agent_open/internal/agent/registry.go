@@ -52,6 +52,18 @@ const fanoutMisses = 2
 // 1 s, was 5 s; one GET on the local control socket).
 const reconcileEvery = time.Second
 
+// hlsStale: an open HLS viewer whose hls_last_read has not moved for this long
+// (by the agent's clock) is ended, as MAIN's legacy reaper does after 30 s
+// (HlsReaping::STALE_AFTER). open-0.2.6: in mode 2 MAIN ends only its own row,
+// so without this the record stayed open here and NodeStreams::viewers kept
+// counting it: its on-demand stream never stopped.
+const hlsStale = 30 * time.Second
+
+type hlsMark struct {
+	last string
+	at   time.Time
+}
+
 // endedKeep: how long an ended record stays. MAIN's cron:users deletes an
 // ended row after 300 s (sending the node nothing), so past that the
 // registry would hold it for ever; within it, an ended HLS viewer's next
@@ -75,6 +87,7 @@ type Registry struct {
 	snapMu  sync.Mutex
 	fcOnce  sync.Once
 	fc      *http.Client
+	hls     map[string]hlsMark // open HLS viewers: last hls_last_read seen, and when it changed
 }
 
 func NewRegistry(a *Agent) *Registry {
@@ -748,6 +761,52 @@ func (r *Registry) reconcile() {
 	}
 }
 
+// reapHLS ends the open HLS viewers whose playlist requests stopped hlsStale
+// ago: P0 conn.close to MAIN, and the record is kept here, ended, so a
+// late playlist request is not resumed; prune drops it after endedKeep).
+func (r *Registry) reapHLS(now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.hls == nil {
+		r.hls = map[string]hlsMark{}
+	}
+	for u, y := range r.recs {
+		if str(y["container"]) != "hls" || !open(y) {
+			delete(r.hls, u)
+			continue
+		}
+		v := str(y["hls_last_read"])
+		m, ok := r.hls[u]
+		if !ok || m.last != v {
+			r.hls[u] = hlsMark{last: v, at: now}
+			continue
+		}
+		if now.Sub(m.at) < hlsStale {
+			continue
+		}
+		// conn.close, as reconcile sends for a TS viewer: MAIN closes its row if
+		// it is still open and ignores a uuid it already ended (its own 30 s rule).
+		if err := r.spool(map[string]any{"type": "conn.close", "d": map[string]any{"uuid": u}}); err != nil {
+			return
+		}
+		x := rec{}
+		for k, val := range y {
+			x[k] = val
+		}
+		x["hls_end"] = 1
+		r.recs[u] = x
+		r.ended[u] = now
+		delete(r.hls, u)
+		r.dirty = true
+		log.Printf("registry: HLS viewer %s ended (no playlist request for %s)", u, hlsStale)
+	}
+	for u := range r.hls {
+		if _, ok := r.recs[u]; !ok {
+			delete(r.hls, u)
+		}
+	}
+}
+
 // prune drops records ended for longer than endedKeep. No event: MAIN has
 // already closed them, and deleted its own row after the same 300 s.
 func (r *Registry) prune(now time.Time) int {
@@ -780,6 +839,7 @@ func (r *Registry) Run() {
 		time.Sleep(reconcileEvery)
 		if r.a.ready() && r.a.flowOn(FlowConnections) {
 			r.reconcile()
+			r.reapHLS(time.Now())
 		}
 		if i%60 == 0 {
 			if n := r.prune(time.Now()); n > 0 {
