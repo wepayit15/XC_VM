@@ -267,8 +267,30 @@ if ($rChannelInfo) {
 				// an on-demand start is served the moment its first segment appears.
 				$maxRetries = intval($rSettings["on_demand_wait_time"]) * 40;
 
-				// Use async file monitoring instead of busy-wait loop
-				$foundFile = AsyncFileOperations::awaitAnyFileExists([$rFirstTS, $rFirstAlt], $maxRetries, 25);
+				// XC_DM v041: with fanout delivery the viewer is ready as soon as the
+				// daemon has the stream's data (ffmpeg tees it there from its first
+				// packet). The first HLS file only appears when ffmpeg closes its first
+				// segment, at the source's second keyframe: on a 10 s GOP source (MT:
+				// NET TV) that was 5-10 s of waiting while the daemon already held the
+				// picture (measured: data at 0.3 s, 23_0.ts at 5.5 s). The daemon's TS
+				// handler then starts the viewer at a keyframe itself.
+				$rViaDaemon = !$rLegacy && LicenseGate::fanoutUsable();
+				$foundFile = false;
+				for ($i = 0; $i < $maxRetries && $foundFile === false; $i++) {
+					foreach ([$rFirstTS, $rFirstAlt] as $rFile) {
+						clearstatcache(true, $rFile);
+						if (@stat($rFile) !== false) {
+							$foundFile = $rFile;
+							break;
+						}
+					}
+					if ($foundFile === false && $rViaDaemon && $i % 2 == 0 && FanoutClient::isStreamFed($rStreamID)) {
+						$foundFile = "fanout";
+					}
+					if ($foundFile === false) {
+						usleep(25000);
+					}
+				}
 
 				if (!$foundFile) {
 					generateError("WAIT_TIME_EXPIRED");

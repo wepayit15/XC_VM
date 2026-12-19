@@ -11,6 +11,15 @@ Versions are listed newest first.
 
 ---
 
+## v041 (2026-12-19)
+**On-demand TS starts no longer wait for the first HLS segment.**
+- Seen on MT: NET TV HD / NET TV B (DE 2, 19 Dec): cold starts took 4-10 s where UK: ITV 2 HD took ~1.3 s. Measured on a cold start: the fanout daemon had the stream's data 0.32 s after the monitor started, but `live.php` handed the TS viewer over only when `23_0.ts` appeared, at 5.54 s (first byte 6.1 s). ffmpeg writes that file when it closes its first HLS segment, at the source's second keyframe; NET TV sends a keyframe every 10 s (ITV 2: every 1-2 s), so its viewers waited 5-10 s for a file they are not served from. Not the cause (checked): the source (first keyframe in 0.2 s), Odin's `/probe/` (404 in 0.01 s), ffprobe (0.15-0.3 s), the 1.5 MB probesize.
+  - **`Public/stream/live.php`:** with fanout delivery, the wait for a starting stream also ends as soon as the daemon reports data for it (`FanoutClient::isStreamFed`, checked every 50 ms); the daemon's TS handler starts the viewer at a keyframe. Fanout off (legacy) and HLS (`.m3u8`) viewers wait as before (an HLS player needs a whole segment anyway).
+- **Changed files:** `Public/stream/live.php`, `Core/Config/ConstantsInitializer.php`.
+- **Install:** MAIN hotfix, rebuild MAIN's LB package; LB hotfix on each node (`php -l`; no restart needed).
+
+---
+
 ## v040 (2026-12-19)
 **Fix: an HLS viewer who left kept its on-demand stream running.**
 - Seen on DE 2 (19 Dec 05:20 UTC): MT: NET TV B and NET TV HD ran for minutes with nobody watching. The agent's registry still held an HLS viewer for each (user 64), its last playlist request 381 s old; MAIN had already ended its own row (its 30 s rule), so the panel showed 0 viewers, but the Ondemand daemon counts the node's agent registry (`NodeStreams::viewers`) and kept the stream. In mode 2 nothing ended an HLS record on the node: XC_VM's design gives that to the agent (`hls_reaper`, HlsReaping), which the open agent did not do. TS viewers were not affected (the fanout reconcile closes them).
