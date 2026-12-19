@@ -73,6 +73,8 @@ type Registry struct {
 	offline string // lb_offline_admission: local | allow | deny
 	admits  map[string]int64
 	snapMu  sync.Mutex
+	fcOnce  sync.Once
+	fc      *http.Client
 }
 
 func NewRegistry(a *Agent) *Registry {
@@ -647,12 +649,24 @@ func (r *Registry) sorted() []rec {
 
 // ── the fanout's viewers ───────────────────────────────────────────────
 
+// fanoutClient is built once and reused. open-0.2.5: before, each call made a
+// new Transport, whose idle keep-alive connection was never closed: one leaked
+// unix socket per reconcile pass (1 s), ~85 MB an hour on the agent and the
+// same again on the fanout.
 func (r *Registry) fanoutClient() *http.Client {
-	sock := r.a.Home + "bin/xc_fanout/sockets/control.sock"
-	return &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, "unix", sock)
-	}}}
+	r.fcOnce.Do(func() {
+		sock := r.a.Home + "bin/xc_fanout/sockets/control.sock"
+		r.fc = &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				var d net.Dialer
+				return d.DialContext(ctx, "unix", sock)
+			},
+			MaxIdleConns:        2,
+			MaxIdleConnsPerHost: 2,
+			IdleConnTimeout:     30 * time.Second,
+		}}
+	})
+	return r.fc
 }
 
 func (r *Registry) fanoutViewers() (map[string]bool, error) {
@@ -665,7 +679,9 @@ func (r *Registry) fanoutViewers() (map[string]bool, error) {
 		return nil, fmt.Errorf("fanout: %d", res.StatusCode)
 	}
 	var list []string
-	if err := json.NewDecoder(res.Body).Decode(&list); err != nil {
+	err = json.NewDecoder(res.Body).Decode(&list)
+	io.Copy(io.Discard, res.Body) // drain so the connection is reused
+	if err != nil {
 		return nil, err
 	}
 	out := map[string]bool{}

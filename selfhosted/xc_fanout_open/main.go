@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.1.4"
+const version = "open-1.1.5"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
@@ -854,7 +854,7 @@ func main() {
 		log.Fatal(srv.Serve(cl))
 	}()
 	go func() {
-		srv := &http.Server{Handler: http.HandlerFunc(d.control), ReadHeaderTimeout: 10 * time.Second}
+		srv := &http.Server{Handler: http.HandlerFunc(d.control), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 		log.Fatal(srv.Serve(cs))
 	}()
 	log.Printf("xc_fanout %s ready: client %s, control %s", version, *sock, *ctl)

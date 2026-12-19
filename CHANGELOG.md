@@ -11,6 +11,17 @@ Versions are listed newest first.
 
 ---
 
+## v039 (2026-12-19)
+**Fix: the agent leaked one socket a second, filling RAM on the load balancers.**
+- Seen on DE (19 Dec 04:52 UTC): `xc_agent` at 1.1 GB with 47,014 open sockets after 13 h, about one per second of uptime; DE 2 the same and Poland in proportion. DE (3.8 GB, no swap) had 0.66 GB left. Cause: the agent's client for the fanout's control socket built a new HTTP transport on every call. Since v036 the agent asks the fanout every second, and each transport left an idle keep-alive connection open for ever (the fanout's control server had no idle timeout either). The data-plane parent relay had the same pattern, once per relayed request.
+  - **xc_agent open-0.2.5:** one fanout client per agent (2 idle connections at most, closed after 30 s idle) and one shared relay client; the response is drained so the connection is reused. New test: 200 calls open at most 2 connections.
+  - **xc_fanout open-1.1.5:** the control socket closes connections idle for 60 s. Takes effect when the fanout next restarts; the agent fix alone stops the leak.
+- Restarting `xc_agent` on each LB frees the leaked sockets at once (done on DE, DE 2 and Poland on 19 Dec 04:55 UTC; viewers unaffected).
+- **Changed files:** `selfhosted/xc_agent_open/internal/agent/registry.go`, `dataplane.go`, `client.go`, `fanoutclient_test.go`; `selfhosted/xc_fanout_open/main.go`; `Core/Config/ConstantsInitializer.php`.
+- **Install:** MAIN hotfix, then rebuild MAIN's LB package; LB hotfix on each node, then restart `xc_agent` (`kill` it; `run.sh` starts it again).
+
+---
+
 ## v038 (2026-12-18)
 **On-demand: keep v036's speed, take back its risky waits.**
 - After v036/v037 some channels were "super fast" but on-demand overall felt worse (operator, 18 Dec). v036 shortened the wait for a *new* viewer the fanout had not reported yet to 5 s (agent) and 8 s (MAIN's `fanout_sync`); the hand-over to the fanout only comes once the stream has started, so a slow cold start (11 s, 18–27 s seen on MAIN) could have its viewer closed while the stream was still starting.

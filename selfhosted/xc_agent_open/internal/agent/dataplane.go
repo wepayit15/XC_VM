@@ -394,7 +394,7 @@ func (d *DataPlane) relay(w http.ResponseWriter, r *http.Request, stream string)
 	req, _ := http.NewRequestWithContext(r.Context(), "GET", base+target, nil)
 	req.Header.Set("X-XCVM-Relay", wire)
 	req.Header.Set("X-XCVM-Relay-Auth", cc.RelayAuthHeader(sk, wire, "GET", target, uint64(d.a.C.NowMs()), nil))
-	res, err := (&http.Client{Timeout: 0, Transport: &http.Transport{ResponseHeaderTimeout: 20 * time.Second}}).Do(req)
+	res, err := relayClient.Do(req)
 	if err != nil {
 		http.Error(w, "parent: "+err.Error(), 502)
 		return
@@ -620,3 +620,11 @@ func (d *DataPlane) chunk(r *http.Request, base, wire string, owner, off int64) 
 }
 
 var _ = ed25519.PublicKeySize
+
+// relayClient is shared by every parent relay (open-0.2.5: was a new Transport
+// per request, whose idle connection was never closed).
+var relayClient = &http.Client{Timeout: 0, Transport: &http.Transport{
+	ResponseHeaderTimeout: 20 * time.Second,
+	MaxIdleConnsPerHost:   8,
+	IdleConnTimeout:       60 * time.Second,
+}}
