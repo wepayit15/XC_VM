@@ -11,6 +11,11 @@ Versions are listed newest first.
 
 ---
 
+## v043 and v044 — withdrawn (2026-12-19)
+Built but never installed. They changed where the fanout starts a viewer (only on keyframes carrying SPS/PPS) to stop an occasional "sound, no picture" start on UK: ITV 2 FHD; v044 could delay a cold start that lands on a recovery-point frame by up to one GOP. The operator chose to keep zapping time untouched and stay on v042 (19 Dec): both were reverted, and the next version builds on v042. The analysis and the fix stay in git history (commits 53a41fd7, f60d0969) if needed later.
+
+---
+
 ## v042 (2026-12-19)
 **On-demand starts no longer run ffprobe each time.**
 - After v041 (19 Dec), MT: NET TV cold starts were 0.8-1.0 s in 4 of 9 runs and 3-5.8 s in the others. Traced on DE 2: the stream's PHP monitor ran ffprobe on the source before launching ffmpeg, 0.06-6.2 s; by hand the same probe took 3.2 s and 6.2 s on NET TV HD and 0.2 s / 5.1 s on UK: ITV 2 HD (it often reads its whole 5 s analyze window). The open fanout daemon does not supervise encoders (`accepting: false`), so every on-demand start goes through the PHP monitor, and its probe cache was used only within 300 s.
