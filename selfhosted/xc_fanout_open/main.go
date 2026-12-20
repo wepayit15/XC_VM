@@ -139,7 +139,7 @@ var debugCats atomic.Value
 func debugOn(cat string) bool {
 	v, _ := debugCats.Load().(string)
 	if v == "" {
-		return cat == "stream" || cat == "ingest" || cat == "boot"
+		return cat == "stream" || cat == "ingest" || cat == "boot" || cat == "sup"
 	}
 	return v == "all" || strings.Contains(","+v+",", ","+cat+",")
 }
