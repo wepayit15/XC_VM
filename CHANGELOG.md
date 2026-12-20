@@ -11,6 +11,8 @@ Versions are listed newest first.
 
 **Current stable: v042** (marked stable 2026-12-20). Use v042 for production installs.
 
+**v042 is the fast-zapping, on-demand-safe baseline.** Its measured start times, the settings that belong to it, what each later version changes (v043–v050) and how to go back to it are in [docs/V042-BASELINE.md](docs/V042-BASELINE.md). Later versions are judged against it: none of v045–v050 changes the start path.
+
 ---
 
 ## v050 (2026-12-20)
