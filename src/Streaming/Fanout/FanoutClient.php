@@ -117,6 +117,21 @@ class FanoutClient {
 	}
 
 	/**
+	 * The ingest socket of a stream the daemon already feeds, WITHOUT
+	 * re-registering it (XC_DM v046 adoption). registerIngest() on a running
+	 * stream resets its buffers, as a restart must; handing a running encoder
+	 * to the supervisor must not. The daemon names the socket
+	 * <control socket dir>/ingest_<id>.sock; null when it does not exist.
+	 */
+	public static function ingestSocketPath(int $rStreamID): ?string {
+		if (!defined('FANOUT_CTL_SOCK')) {
+			return null;
+		}
+		$rPath = dirname(FANOUT_CTL_SOCK) . '/ingest_' . $rStreamID . '.sock';
+		return file_exists($rPath) ? $rPath : null;
+	}
+
+	/**
 	 * Put a stream into push-fed (ingest) mode and return the unix socket the
 	 * producer must connect to. Used by StreamProcess for non-proxy live streams:
 	 * the daemon starts listening on the returned socket, then StreamProcess

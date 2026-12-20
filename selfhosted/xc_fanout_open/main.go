@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.1.5"
+const version = "open-1.2.0"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
@@ -63,6 +63,9 @@ type Config struct {
 	// Go collects harder near it, and past 1.5x the guard drops buffers instead
 	// of letting the kernel's OOM killer take the whole service down.
 	MemLimitMB int `json:"mem_limit_mb"`
+	// SuperviseStallSec: a supervised stream with no data for this long is
+	// restarted (0 = 20 s). See supervise.go.
+	SuperviseStallSec int `json:"supervise_stall_sec"`
 }
 
 func defaults() Config {
@@ -154,6 +157,12 @@ type Daemon struct {
 	statePath  string // registrations kept across a restart (adopt.go)
 	stateMu    sync.Mutex
 	streamsDir string // the panel's STREAMS_PATH: where encoders write their HLS
+
+	// Adopt-only supervision (supervise.go).
+	monMu         sync.Mutex
+	monitors      map[int]*monitor
+	monitorsPath  string
+	superviseFlag string
 }
 
 func (d *Daemon) cfg() Config { return d.conf.Load().(Config) }
@@ -529,14 +538,12 @@ func (d *Daemon) control(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "/probe/") && r.Method == "POST":
 		d.ctlProbe(w, r)
 	case p == "/monitors/state" && r.Method == "GET":
-		// Encoder supervision is not part of this daemon: PHP keeps its own
-		// monitors, and no optional feature (files, remux) is offered.
-		writeJSON(w, 200, map[string]any{"accepting": false, "daemon_pid": os.Getpid(), "features": []string{}, "streams": map[string]any{}})
-	case strings.HasPrefix(p, "/monitor/") && r.Method == "GET":
-		http.NotFound(w, r)
-	case strings.HasPrefix(p, "/monitor/") && r.Method == "DELETE":
-		w.WriteHeader(204)
-	case strings.HasPrefix(p, "/monitor/"), strings.HasPrefix(p, "/signal/"):
+		// Adopt-only supervision when the node's switch file is present
+		// (supervise.go); no other optional feature (files, remux) is offered.
+		writeJSON(w, 200, d.monitorStates())
+	case strings.HasPrefix(p, "/monitor/"):
+		d.ctlMonitor(w, r)
+	case strings.HasPrefix(p, "/signal/"):
 		http.Error(w, "not implemented", http.StatusNotImplemented)
 	case p == "/version":
 		writeJSON(w, 200, map[string]string{"version": version})
@@ -820,7 +827,7 @@ func main() {
 		os.Exit(2)
 	}
 	log.SetFlags(log.LstdFlags)
-	d := &Daemon{streams: map[int]*Stream{}, ingests: map[int]*ingestListener{}, ffmpeg: *ff, sockDir: filepath.Dir(*ctl) + "/"}
+	d := &Daemon{streams: map[int]*Stream{}, ingests: map[int]*ingestListener{}, monitors: map[int]*monitor{}, ffmpeg: *ff, sockDir: filepath.Dir(*ctl) + "/"}
 	d.confPath = *conf
 	if d.confPath == "" {
 		exe, _ := os.Executable()
@@ -844,6 +851,9 @@ func main() {
 		}
 	}
 	d.restoreState()
+	d.superviseFlag = superviseFlagPath(exeDir)
+	d.monitorsPath = filepath.Join(filepath.Dir(d.statePath), "monitors.json")
+	d.restoreMonitors()
 	go d.reaper()
 	go d.memGuard()
 

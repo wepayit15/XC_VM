@@ -1826,9 +1826,12 @@ class StreamProcess {
 	 * @param int $rStreamID Stream id.
 	 * @param array|null $rPortable Portable-mode options (`features`, `server_id`),
 	 *   or null for the on-node spec.
+	 * @param bool $rAdopting XC_DM v046: the spec is for a running encoder the
+	 *   daemon adopts — its HLS key/IV and its ingest are kept as they are
+	 *   (no new key, no re-registration that would reset the stream's buffers).
 	 * @return array|null The spec for FanoutClient::supervise(), or null.
 	 */
-	public static function buildSupervisorSpec(int $rStreamID, ?array $rPortable = null): ?array {
+	public static function buildSupervisorSpec(int $rStreamID, ?array $rPortable = null, bool $rAdopting = false): ?array {
 		global $rSettings, $rServers, $rFFMPEG_CPU, $rFFMPEG_GPU, $rFFPROBE;
 		// Portable mode (4b-i): compose a node-agnostic Spec for a serve-only LB —
 		// node-local values become placeholder tokens the target node resolves, and
@@ -1933,6 +1936,12 @@ class StreamProcess {
 			// to. The key/IV never appear in the Spec or command (the fanout, not
 			// ffmpeg, encrypts — set via the ingest registration).
 			$rIngestSock = '{ingest_sock}';
+		} elseif ($rAdopting) {
+			// The running encoder already feeds the daemon with its current key.
+			$rIngestSock = FanoutClient::ingestSocketPath(intval($rStreamID));
+			if ($rIngestSock === null) {
+				return null;
+			}
 		} else {
 			self::writeStreamKeyIv($rStreamID);
 			// Loopback included: the playlist declares AES-128 whenever encrypt_hls is
@@ -2206,6 +2215,13 @@ class StreamProcess {
 		if (!$rRestart && isset($rStates['streams'][(string) $rStreamID])) {
 			return true; // already supervised
 		}
+		// XC_DM v046: an open daemon that announces `adopt_only` watches encoders
+		// the panel started, and never starts one: every start and restart (and so
+		// every zap) stays on the PHP path. A running encoder is handed over, and
+		// the PHP watchdog ends only once the daemon has taken it.
+		if (in_array('adopt_only', (array) ($rStates['features'] ?? []), true)) {
+			return self::adoptIntoSupervisor($rStreamID, $rRestart, $rStates);
+		}
 
 		if ($rRestart) {
 			// End everything first — the spec below writes the stream's fresh HLS
@@ -2254,6 +2270,36 @@ class StreamProcess {
 		self::recordCommand($rStreamID, $rSpec);
 		self::updateStream($rStreamID);
 		return true;
+	}
+
+	/**
+	 * The adopt-only hand-over (XC_DM v046): false — the PHP watchdog keeps the
+	 * stream — unless an encoder of this stream is running and the daemon takes
+	 * it. Nothing is stopped or rewritten before the daemon has said yes.
+	 */
+	private static function adoptIntoSupervisor(int $rStreamID, bool $rRestart, array $rStates): bool {
+		if ($rRestart || self::adoptablePid($rStreamID) === 0) {
+			return false;
+		}
+		$rSpec = self::buildSupervisorSpec($rStreamID, null, true);
+		if ($rSpec === null || !FanoutClient::supervise($rStreamID, $rSpec)) {
+			return false;
+		}
+		self::killPhpMonitor($rStreamID);
+		$rDaemonPID = intval($rStates['daemon_pid'] ?? 0) ?: null;
+		StreamStateWriter::update(intval($rStreamID), intval(SERVER_ID), ['monitor_pid' => $rDaemonPID], self::db());
+		self::recordCommand($rStreamID, $rSpec);
+		return true;
+	}
+
+	/** The running encoder of a stream, from its pid file, when its command line names the stream's playlist (as the daemon checks); 0 when none. */
+	private static function adoptablePid(int $rStreamID): int {
+		$rPID = intval(@file_get_contents(STREAMS_PATH . $rStreamID . '_.pid'));
+		if ($rPID <= 0) {
+			return 0;
+		}
+		$rCommand = (string) @file_get_contents('/proc/' . $rPID . '/cmdline');
+		return str_contains($rCommand, STREAMS_PATH . $rStreamID . '_.m3u8') ? $rPID : 0;
 	}
 
 	/**
