@@ -1,0 +1,129 @@
+Available commands:
+
+  archive                        TV Archive — record stream into segments
+  binaries                       Update binaries
+  cache_handler                  Daemon: handle cache signals (ISP, flood, bruteforce)
+  certbot                        Generate SSL certificate via certbot
+  created                        Created Channel — create channel from sources
+  delay                          Stream Delay — delay HLS stream
+  fanout_binary                  Install/update the xc_fanout daemon and the xc_agent binary from their release
+  fanout_sync                    Daemon: reconcile xc_fanout TS connections against the daemon
+  ffmpeg                         Install/update the ffmpeg builds for this distribution from XC_VM_FFMPEG
+  ipset                          Install ipset where it is missing, for the blocklist sets (best-effort)
+  llod                           LLOD — Low-Latency On-Demand stream processor
+  loopback                       Loopback — receive MPEG-TS stream from another server
+  migrate                        Migrate — database migration from xc_vm_migrate
+  monitor                        Monitor stream by ID (start/restart/track)
+  ondemand                       On-Demand Killer — kill streams with no viewers
+  plex_item                      Process single Plex item (movie/series)
+  proxy                          Proxy — MPEG-TS stream proxying via sockets (fanout off)
+  queue                          Daemon: encoding queue management (movie/channel)
+  record                         Record — record stream to MP4
+  scanner                        Daemon: scan on-demand sources
+  service                        Manage XC_VM service: start, stop, restart, reload
+  signals                        Daemon: process kill signals and cache signals from DB/Redis
+  startup                        System initialization: daemons.sh, crontab, cache
+  status                         XC_VM status, DB migrations, system configuration
+  thumbnail                      Generate thumbnail frames for stream
+  tools                          Utilities: images, duplicates, bouquets, rescue, recaptcha, access, ports, migration, user, mysql, database, flush
+  update                         System update (update / post-update)
+  vod_download                   Download a queued M3U VOD source to its selected directory
+  vod_import_batch               Import a queued Movies/Series import batch, thread_count files at a time
+  vod_import_item                Import a single movie/episode file (TMDB search/insert)
+  watchdog                       Daemon: system monitoring, CPU, connections, update servers
+  xcvm_core                      Install/update the xcvm_core PHP extension from the binaries repo
+  ytdlp                          Install/update the yt-dlp binary from its upstream release (and deno if missing)
+
+ backup
+  backup:open-bundle             Open a recovery bundle into a directory (passphrase on standard input)
+
+ cluster
+  cluster:apply                  Apply the node replica from xc_agent (shadow diff until the CONFIG flow is on)
+  cluster:cutover                Switch a load balancer's cluster flows on one at a time, watched, up to mode 1 (or mode 2 with --to-mode-2)
+  cluster:db-allowlist           Firewall MariaDB/Redis on MAIN to cluster nodes: status | apply | undo
+  cluster:endpoint               List MAIN's old ports and URLs kept in the nodes' policy, or drop a kept URL: list | drop <url|host>
+  cluster:enrol-approve          Approve (by its SAS) or reject a pending code enrolment
+  cluster:enrol-code             Issue a one-time enrolment code for a load balancer (no SSH needed)
+  cluster:exec                   Run one signed MAIN command (from xc_agent) on this node
+  cluster:export-keys            Write a disaster-recovery bundle of the cluster root (passphrase-protected)
+  cluster:import-keys            Take over the cluster root from a disaster-recovery bundle
+  cluster:init                   Create the cluster API root (xcvm_core) and record the panel keys; --enable also switches the cluster API on
+  cluster:lockdown               Close MAIN's MariaDB/Redis to the network (manual, last cutover step): [--force] [--restart] | --undo | --status
+  cluster:main-dataplane         MAIN's data-plane client: pull other servers' files and relays through MAIN's own agent (on | off | rekey | status)
+  cluster:maintain-stats         Build the servers_stats and log table indexes online
+  cluster:nginx                  Render MAIN's cluster API nginx config, keep it once nginx -t passes, reload
+  cluster:pin-root               Pin MAIN's panel key for root commands, checked against its fingerprint (root)
+  cluster:pools                  Start or resize MAIN's cluster API FPM pools, and say whether they answer
+  cluster:reenrol                Re-enrol every enrolled load balancer (or those named) over SSH
+  cluster:rolling-update         Update the load balancers to MAIN's release one at a time
+  cluster:root                   Run MAIN's signed root commands (root)
+  cluster:rotate-credentials     Rotate the Redis password for the nodes that still use it: redis [--finish] [--force] | status
+  cluster:rotate-db-password     Rotate the panel's database password on MAIN and on every load balancer MAIN can reach
+  cluster:rotate-sign-key        Re-pin the nodes' root trust to another panel signing key: --pub=<hex> [--server=<id>] --yes
+  cluster:rotate-stream-secret   Rotate live_streaming_pass and re-encrypt hmac_keys and the image cache (resumable): [--status] [--force]
+  cluster:seed-connections       Load this node's viewers from MAIN's store into its agent (before the CONNECTIONS switch)
+  cluster:set-db-password        Set the panel's rotated DB password in this load balancer's config (root; reads standard input)
+  cluster:strip-credentials      Take MAIN's DB/Redis credentials off a mode-2 load balancer and revoke its grant
+
+ cron
+  cron:activity                  Cron: import user activity logs into DB
+  cron:alerts                    Cron: evaluate the alert rules and send their messages
+  cron:backup_verify             Cron: restore the newest backup into a scratch database and check it
+  cron:backups                   Cron: automatic database backup (local + Dropbox)
+  cron:cache                     Cron: generate file cache (settings, bouquets, servers, blocked, categories, etc.)
+  cron:cache_engine              Cron: generate cache for lines, streams, series, groups
+  cron:certbot                   Cron: check/renew SSL certificates via certbot
+  cron:cleanup                   Cron: cleanup streams, archives, VOD, rotate tables
+  cron:cluster                   Cron: cluster API housekeeping (expired epochs, nonces, enrolment codes)
+  cron:epg                       Cron: import EPG data, generate XMLTV, per-stream cache
+  cron:errors                    Cron: collect stream and panel errors from logs
+  cron:lines_logs                Cron: import client request logs into DB
+  cron:maxmind                   Cron: weekly MaxMind GeoIP database update
+  cron:module_licenses           Cron: renew per-machine ionCube licenses for platform modules
+  cron:module_updates            Cron: check module update availability from their declared sources
+  cron:plex                      Cron: Plex Sync — scan and synchronize media
+  cron:providers                 Cron: sync providers (channels, VOD, series)
+  cron:proxy                     Cron: refresh the proxy node archive from XC_VM_Proxy releases
+  cron:reminders                 Cron: send the expiry reminders of lines that expire soon
+  cron:root_mysql                Cron: monitor MariaDB, parse syslog (root)
+  cron:root_signals              Cron: process signals, iptables, nginx, service management (root)
+  cron:series                    Cron: update series playlists and scan bouquets
+  cron:servers                   Cron: monitor server, launch daemons, update statistics
+  cron:stats                     Cron: recalculate stream statistics (rating, uptime, connections)
+  cron:streams                   Cron: check live streams, monitors, on-demand, rogue PIDs
+  cron:streams_logs              Cron: import stream logs into DB
+  cron:tmdb                      Cron: update TMDB data (series, movies)
+  cron:tmdb_popular              Cron: update popular TMDB movies
+  cron:tmp                       Cron: cleanup temporary files and stale playlists
+  cron:update                    Cron: check for XC_VM updates
+  cron:users                     Cron: manage user connections, Redis sync, divergence
+  cron:vod                       Cron: check VOD/channels, start recordings, analyze media
+  cron:watch                     Cron: Watch Folder — automatic media scanning
+
+ db
+  db:migrate                     Apply pending database migrations from the migrations/ directory
+
+ module
+  module:cron-sync               Synchronize validated module cron entries for the xc_vm user
+  module:delete                  Delete a module on a load balancer (files only)
+  module:install                 Install a module distributed from MAIN (load balancer, files only)
+  module:job                     Run the module action queued by the modules page
+  module:migrate                 Run the install or update steps of a module whose files are in place
+  module:sync-bundled            Provision bundled modules (xc_vm only)
+
+ root
+  root:own                       Make what root runs from the tree root-owned (root)
+  root:paths                     List what root runs from the tree and whether xc_vm can replace it (root, changes nothing)
+
+ server
+  server:diagnose                Diagnose why a proxy/LB node is silent to the main (heartbeat, reachability, iptables, service, cluster state)
+  server:enrol                   Enrol an existing LB in the cluster API over SSH
+  server:install                 Install/configure server (proxy or load balancer) via SSH
+  server:sync-openssl-extra      Send the main's OPENSSL_EXTRA to load balancers that report another one
+  server:xcvt-pin                Pin an installed LB for XCVT v2 configs over SSH (ADR-005 backfill)
+  server:xcvt-report             Report which LBs get XCVT v2 configs (the gate for release N+1)
+
+ source
+  source:probe                   Exit 0 when a module source driver reports a stream source reachable
+  source:run                     Run a load-balancer source driver on this node
+

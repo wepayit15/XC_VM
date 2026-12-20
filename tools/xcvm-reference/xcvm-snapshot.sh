@@ -31,7 +31,7 @@ echo "--- php modules"; /home/xc_vm/bin/php/bin/php -m 2>/dev/null | tr '\n' ' '
 echo "--- nginx"; /home/xc_vm/bin/nginx/sbin/nginx -v 2>&1
 echo "--- ffmpeg"; ls /home/xc_vm/bin/ffmpeg_bin 2>/dev/null
 for f in /home/xc_vm/bin/ffmpeg_bin/*/ffmpeg; do [ -x "$f" ] && echo "$f: $("$f" -version 2>/dev/null | head -1)"; done
-echo "--- redis"; /home/xc_vm/bin/redis/redis-server --version 2>/dev/null
+echo "--- redis"; for r in /home/xc_vm/bin/redis/redis-server /usr/bin/redis-server; do [ -x "$r" ] && { echo "$r: $("$r" --version 2>/dev/null)"; break; }; done
 echo "--- mariadb"; mariadb --version
 EOF
 
@@ -64,7 +64,7 @@ cd /home/xc_vm && find Cli Core Domain Infrastructure Modules Public Streaming M
   | LC_ALL=C sort | xargs -d '\n' sha256sum
 EOF
 remote > "$OUT/code/console-commands.txt" <<'EOF'
-/home/xc_vm/bin/php/bin/php /home/xc_vm/console.php --list 2>&1 | sed -E 's/[[:space:]]+$//'
+sudo -u xc_vm /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php --list 2>&1 | sed -E 's/[[:space:]]+$//'
 EOF
 remote > "$OUT/code/binaries.txt" <<'EOF'
 # closed or bundled binaries: name, size, sha256 only (never opened or run)

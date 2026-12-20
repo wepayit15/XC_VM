@@ -43,6 +43,59 @@ diff -ru docs/xcvm-reference/2.7.2-2026-12-20 docs/xcvm-reference/<new>
 
 ## Snapshots
 
+### 2.8.0-2026-12-20 (the same test server, updated from 2.7.2 through the panel)
+
+Release `2.8.0+876afbd2fe.20261216T184802Z` (released 16 Dec 2026). Diff against 2.7.2 below.
+
+**The updater failed halfway, which is worth knowing before updating any real install:**
+- The 2.8.0 post-update first runs `apt-get update` and installs `redis-server` and `python3-guessit`. It aborts if `apt-get update` exits non-zero for any reason.
+- On this server the MariaDB apt repository (`dlm.mariadb.com`) answered 403, so post-update stopped: no Redis at all, no migrations finished, no cron sync.
+- The log still ends with "System update completed successfully".
+- **Fixed by hand:** install both packages, then run `console.php update post-update` as root and restart `xc_vm`.
+- Rule for us: on an XC_VM 2.8.0 update, check `update.log` for "Post-update aborted", not the last line.
+
+**Runtime changes:**
+- Bundled KeyDB 6.3.4 is replaced by Ubuntu's `redis-server` (6.0.16 on 22.04), started by the XC_VM service. The system `redis-server` unit is disabled. It still listens on `0.0.0.0:6379`.
+- Bundled `guess` is replaced by `/usr/bin/guessit`.
+- `xc_fanout` is a **new binary** (new hash) and its `run.sh` changed. `xc_agent` is unchanged (same hash).
+- The ffmpeg builds and the binaries release are unchanged.
+
+**Code** (open PHP): 272 files changed, 54 added, 33 removed.
+- **Removed:** the web player (`Public/Controllers/Player`, its views and route, and 76 asset files deleted by post-update), and 8 old `Domain/Vod` files moved into `Domain/Vod/{Catalog,Cron,Files,Http,Import}`.
+- **New** (several match XC_DM work):
+  - `Domain/Cluster/ConnectionRetirement` (and the table `connection_retirements`);
+  - the EPG matcher (`Domain/Epg/EpgMerge`, `EpgBindingSelection` …);
+  - VOD download and quota;
+  - a VOD import log (table `vod_import_logs`);
+  - `Core/Http/RequestSecurity` (new `X-Content-Type-Options` and `X-Frame-Options` headers on stream responses);
+  - `Domain/Line/ForcedCountryPolicy`;
+  - module backup and cron sync.
+- **New console commands:** `vod_download`, `module:cron-sync`, `module:sync-bundled`, `source:run`. Console commands listed as root show only the root set; the full list needs the `xc_vm` user.
+
+**Database:**
+- New settings: VOD metadata and subtitles (`vod_metadata_source`, IMDb/OMDb, OpenSubtitles, SubDL, Titlovi keys, languages, title overrides), `login_design`, `diagnostics_panel_logs`.
+- New defaults:
+
+  | Setting | 2.7.2 | 2.8.0 |
+  |---|---|---|
+  | `lock_device` (lines, mag) | 0 | 1 |
+  | `api_legacy_keys` | 1 | 0 |
+  | `fanout_source_insecure` | 1 | 0 |
+  | `cluster_db_allowlist` | 0 | 1 |
+  | `lb_scan_roots` | `/home/xc_vm/content`, `/mnt`, `/media` | `/home`, `/mnt`, `/media` |
+
+- `streams.stream_display_name` and `stream_source` are now utf8mb4. A new index was added on EPG data.
+- The update set the update channels to `unstable`/`beta`.
+
+**API:**
+- `player_api` `get_live_streams`: `added` is now a **string** (was an int). This matches classic Xtream Codes and matters for players that parse it strictly.
+- All other shapes are unchanged.
+
+**Streaming:**
+- The flow is unchanged: 302 to `/auth/<token>`, and playlists keep using `/play/<token>`.
+- Default settings are unchanged (fanout off, instant-off off, grace 30, probesize 256000, client prebuffer 10).
+- Start time with those defaults (same 18 sources as on 19 Dec): median **10.89 s**, 90th percentile 12.76 s. 2.7.2 measured 10.94 s / 12.69 s, so there's no change out of the box. Fanout-on was not measured on 2.8.0.
+
 ### 2.7.2-2026-12-20
 
 Test server, standalone MAIN, licensed. Release `2.7.2+3470255f95.20261025T071106Z`, binaries release `15122026-356cd4795d2c` (Ubuntu 22.04).

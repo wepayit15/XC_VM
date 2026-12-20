@@ -1,0 +1,3 @@
+host: <xcvm-host>
+taken_utc: 2026-12-20T14:12:02Z
+tool: xcvm-snapshot.sh

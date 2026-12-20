@@ -1,0 +1,166 @@
+===== GET /player_api.php?username=<user>&password=<pass>
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+time_total=0.175718 first_byte=0.175254 size=499 code=200
+{"user_info":{"username":"<user>","password":"<pass>","message":"Welcome to XC_VM","auth":1,"status":"Active","exp_date":null,"is_trial":"0","active_cons":"0","created_at":"<ts>","max_connections":"3","allowed_output_formats":["m3u8","ts","rtmp"]},"server_info":{"version":"2.8.0","url":"<xcvm-host>","port":"80","https_port":"443","server_protocol":"http","rtmp_port":"8880","timestamp_now":1797775888,"time_now":"2026-12-20 14:11:28","timezone":"Europe\/London","process":true}}
+===== GET /player_api.php?username=<user>&password=<pass>&action=get_live_categories
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+time_total=0.142301 first_byte=0.142137 size=58 code=200
+[{"category_id":"1","category_name":"test","parent_id":0}]
+===== GET /player_api.php?username=<user>&password=bad
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/json; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+time_total=0.135398 first_byte=0.135212 size=69 code=200
+{"user_info":{"auth":0,"message":"Username or password is invalid."}}
+===== GET /get.php?username=<user>&password=<pass>&type=m3u_plus&output=ts
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/octet-stream
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Access-Control-Allow-Origin: *
+Cache-Control: must-revalidate
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+time_total=0.156367 first_byte=0.155812 size=4229 code=200
+#EXTM3U x-tvg-url="http://<xcvm-host>:80/epg/<user>/<pass>"
+#EXT-X-SESSION-DATA:DATA-ID="com.xc_vm.2_8_0"
+#EXTINF:-1 xc_vm-id="6" tvg-id="" tvg-name="XCDM MT: NET TV HD" tvg-logo="" group-title="test",XCDM MT: NET TV HD
+http://<xcvm-host>:80/play/<token>.ts
+#EXTINF:-1 xc_vm-id="7" tvg-id="" tvg-name="XCDM MT: NET TV B" tvg-logo="" group-title="test",XCDM MT: NET TV B
+http://<xcvm-host>:80/play/<token>.ts
+#EXTINF:-1 xc_vm-id="8" tvg-i
+===== GET /live/<user>/<pass>/6.ts
+HTTP/1.1 302 Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+Access-Control-Allow-Origin: *
+Location: http://<xcvm-host>:80/auth/<token>
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+(no response)
+time_total=6.132453 first_byte=2.598866 size=2036792 code=200
+G@B%HFFmpegService01w|CG@*GP
+mltcGA0P{~!a
+===== GET /live/<user>/<pass>/6.m3u8
+HTTP/1.1 302 Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+Access-Control-Allow-Origin: *
+Location: http://<xcvm-host>:80/auth/<token>
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/x-mpegurl
+Access-Control-Allow-Origin: *
+Cache-Control: no-store, no-cache, must-revalidate
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+time_total=0.258918 first_byte=0.257903 size=276 code=200
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:10
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-DISCONTINUITY
+#EXTINF:10.000000,
+/hls/rfEMcN2s6C-VyDPS3TMd3wTZiQdPnXwrOInwOENi8X4Ulj2QIWUXmVcNvf319-g_1oFI8fiBTgGMBSrmJP_t8eXAsNRfNeiEHX4iWsa3Sz-mAvz0hZ4NgNvaXWckQaD6t6_rEDgH1tmc1ItYS_I_mYy9Oumc
+
+===== GET /<user>/<pass>/6
+HTTP/1.1 302 Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+Access-Control-Allow-Origin: *
+Location: http://<xcvm-host>:80/auth/<token>
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: video/mp2t
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+(no response)
+time_total=6.148354 first_byte=0.284549 size=2382336 code=200
+G@B%HFFmpegService01w|CG@*GP
+mltcGA1PX~!?O
+===== GET /live/<user>/bad/6.ts
+HTTP/1.1 404 Not Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+time_total=0.163205 first_byte=0.162246 size=546 code=404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+===== GET /movie/<user>/<pass>/999999.mp4
+HTTP/1.1 404 Not Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+time_total=0.134724 first_byte=0.134554 size=546 code=404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+===== GET /nonexistent.php
+HTTP/1.1 404 Not Found
+Server: nginx
+Content-Type: text/html
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+time_total=0.117071 first_byte=0.116701 size=146 code=404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+
