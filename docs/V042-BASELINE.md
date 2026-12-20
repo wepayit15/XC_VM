@@ -57,6 +57,18 @@ The hourly checks warn if any of these change.
 | v049 | MAIN status cron fix (HY093) | no |
 | v050 | 2.8.0 IMDb/OMDb matching and subtitles, off by default | no |
 
+## Checked against v050 (2026-12-20, evening peak)
+
+- **Same 24 channels, cold, v042 history vs v050 now:**
+  - DE median 0.71 s vs 0.78 s; DE 2 median 1.04 s vs 1.19 s.
+  - DE 2 was at a record 235–251 viewers during the test, against quiet hours in part of the v042 sample.
+  - The slow channels are the same ones as under v042 (MT: UTV, IT: RSI LA1 HD, MT: XEJK LOCAL, UK: REPLAY): provider start times.
+- **Direct test of the only code that runs during an on-demand start since v042** (the v046 watchdog). On DE, 12 channels × 2 cold starts each with the switch file removed and present, in the order off/on/on/off:
+  - off: median 0.79 s, 71% within 1.5 s;
+  - on: median 0.74 s, 79% within 1.5 s;
+  - per channel, on was 0.05 s faster on the median; no failed starts either way.
+- **Conclusion:** v050 keeps v042's zapping and on-demand speed.
+
 ## Going back to v042 behaviour
 
 - **Watchdog only (v046):** on a node, `sudo -u xc_vm rm -f /home/xc_vm/bin/xc_fanout/supervise`. The PHP monitors take the streams back; nothing restarts.
