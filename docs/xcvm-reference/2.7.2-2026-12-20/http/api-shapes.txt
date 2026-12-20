@@ -1,0 +1,67 @@
+===== player_api
+{
+ "server_info": {
+  "https_port": "str",
+  "port": "str",
+  "process": "bool",
+  "rtmp_port": "str",
+  "server_protocol": "str",
+  "time_now": "str",
+  "timestamp_now": "int",
+  "timezone": "str",
+  "url": "str",
+  "version": "str"
+ },
+ "user_info": {
+  "active_cons": "str",
+  "allowed_output_formats": [
+   "str"
+  ],
+  "auth": "int",
+  "created_at": "str",
+  "exp_date": "NoneType",
+  "is_trial": "str",
+  "max_connections": "str",
+  "message": "str",
+  "password": "str",
+  "status": "str",
+  "username": "str"
+ }
+}
+===== player_api&action=get_live_categories
+[
+ {
+  "category_id": "str",
+  "category_name": "str",
+  "parent_id": "int"
+ }
+]
+===== player_api&action=get_live_streams
+[
+ {
+  "added": "int",
+  "category_id": "str",
+  "category_ids": [
+   "int"
+  ],
+  "custom_sid": "str",
+  "direct_source": "str",
+  "epg_channel_id": "NoneType",
+  "name": "str",
+  "num": "int",
+  "stream_icon": "str",
+  "stream_id": "int",
+  "stream_type": "str",
+  "thumbnail": "str",
+  "tv_archive": "int",
+  "tv_archive_duration": "int"
+ }
+]
+===== player_api&action=get_vod_categories
+[]
+===== player_api&action=get_series_categories
+[]
+===== player_api&action=get_short_epg&stream_id=6
+{
+ "epg_listings": []
+}

@@ -1,0 +1,140 @@
+===== GET /player_api.php?username=<user>&password=<pass>
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/json; charset=utf-8
+Access-Control-Allow-Origin: *
+time_total=0.128538 first_byte=0.128055 size=499 code=200
+{"user_info":{"username":"<user>","password":"<pass>","message":"Welcome to XC_VM","auth":1,"status":"Active","exp_date":null,"is_trial":"0","active_cons":"1","created_at":"<ts>","max_connections":"3","allowed_output_formats":["m3u8","ts","rtmp"]},"server_info":{"version":"2.7.2","url":"<xcvm-host>","port":"80","https_port":"443","server_protocol":"http","rtmp_port":"8880","timestamp_now":1797774711,"time_now":"2026-12-20 13:51:51","timezone":"Europe\/London","process":true}}
+===== GET /player_api.php?username=<user>&password=<pass>&action=get_live_categories
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/json; charset=utf-8
+Access-Control-Allow-Origin: *
+time_total=0.125501 first_byte=0.125337 size=58 code=200
+[{"category_id":"1","category_name":"test","parent_id":0}]
+===== GET /player_api.php?username=<user>&password=bad
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/json; charset=utf-8
+Access-Control-Allow-Origin: *
+time_total=0.128068 first_byte=0.127833 size=69 code=200
+{"user_info":{"auth":0,"message":"Username or password is invalid."}}
+===== GET /get.php?username=<user>&password=<pass>&type=m3u_plus&output=ts
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/octet-stream
+Access-Control-Allow-Origin: *
+Cache-Control: must-revalidate
+time_total=0.153820 first_byte=0.153690 size=4229 code=200
+#EXTM3U x-tvg-url="http://<xcvm-host>:80/epg/<user>/<pass>"
+#EXT-X-SESSION-DATA:DATA-ID="com.xc_vm.2_7_2"
+#EXTINF:-1 xc_vm-id="6" tvg-id="" tvg-name="XCDM MT: NET TV HD" tvg-logo="" group-title="test",XCDM MT: NET TV HD
+http://<xcvm-host>:80/play/<token>.ts
+#EXTINF:-1 xc_vm-id="7" tvg-id="" tvg-name="XCDM MT: NET TV B" tvg-logo="" group-title="test",XCDM MT: NET TV B
+http://<xcvm-host>:80/play/<token>.ts
+#EXTINF:-1 xc_vm-id="8" tvg-i
+===== GET /live/<user>/<pass>/6.ts
+HTTP/1.1 302 Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+Access-Control-Allow-Origin: *
+Location: http://<xcvm-host>:80/auth/<token>
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: video/mp2t
+Access-Control-Allow-Origin: *
+(no response)
+time_total=6.135484 first_byte=0.269697 size=2440804 code=200
+G@B%HFFmpegService01w|CG@*GP
+mltcGA8PL~!c!
+===== GET /live/<user>/<pass>/6.m3u8
+HTTP/1.1 302 Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+Access-Control-Allow-Origin: *
+Location: http://<xcvm-host>:80/auth/<token>
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: application/x-mpegurl
+Access-Control-Allow-Origin: *
+Cache-Control: no-store, no-cache, must-revalidate
+time_total=0.274249 first_byte=0.272667 size=1164 code=200
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:10
+#EXT-X-MEDIA-SEQUENCE:6
+#EXTINF:10.000000,
+/hls/qBIflrirxyXiosW8c6nCGDtJWB14bbY6g-s8avUL4QMJXRO26kJtqj6XyUaiScfL31gPM8P-T7pvXvsMktVZLwgobu9pH08Ghg4l5VW42UM4F0eVhuMRQdkGrRBfPEk9tJepvUyIQLiIeJTmzJcSFCRVcZzR
+#EXTINF:10.000000,
+/hls/9MQsXRRfsIjpdP7bvveL-Z3r-6mK3gMnDJu0HVIN0vNyDW4FOSCmhR36J2aSEuaoBd53-1Ku6ld9-_g3RSYdPbS74YnA9hPnm00mnQU_t0a4NcVfXpr87ZOhOHIOGV41P8jH0AeRzBf-ksTcpOfAq4m7n0qO
+#EXTINF:10.000000,
+/hls/hdwROqpAI7hD2QybgJfrx4-mhJdMGkYZ_bfo4zn3ProdNFd0qBgB5-sBGnxx2faiMlca_6eVsnD4Myg-eyCoOx6n7krTVS5nnXCpvH5JRRTrZOFVXVtWvEr98xofKbwaKXCfxflKx7XD
+===== GET /<user>/<pass>/6
+HTTP/1.1 302 Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+Access-Control-Allow-Origin: *
+Location: http://<xcvm-host>:80/auth/<token>
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: video/mp2t
+Access-Control-Allow-Origin: *
+(no response)
+time_total=6.122900 first_byte=0.257449 size=4964328 code=200
+G@B%HFFmpegService01w|CG@*GP
+mltcGA0PR~!oa
+===== GET /live/<user>/bad/6.ts
+HTTP/1.1 404 Not Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+Access-Control-Allow-Origin: *
+time_total=0.126254 first_byte=0.125012 size=546 code=404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+===== GET /movie/<user>/<pass>/999999.mp4
+HTTP/1.1 404 Not Found
+Server: nginx
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store, no-cache, must-revalidate
+time_total=0.135603 first_byte=0.135400 size=546 code=404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+<!-- a padding to disable MSIE and Chrome friendly error page -->
+===== GET /nonexistent.php
+HTTP/1.1 404 Not Found
+Server: nginx
+Content-Type: text/html
+time_total=0.120895 first_byte=0.120681 size=146 code=404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+

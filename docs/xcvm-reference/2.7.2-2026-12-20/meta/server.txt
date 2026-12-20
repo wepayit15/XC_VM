@@ -1,0 +1,32 @@
+release_id: 2.7.2+3470255f95.20261025T071106Z.dd69b1f21b72cfe4
+os: Ubuntu 22.04.5 LTS
+kernel: 5.15.0-186-generic
+cpus: 8  mem_mb: 15610
+--- bin_version.json
+{
+    "owner": "Vateron-Media",
+    "repository": "XC_VM_Binaries",
+    "release": "15122026-356cd4795d2c",
+    "asset": "ubuntu_22.tar.gz",
+    "distribution": "ubuntu",
+    "distribution_version": "22.04",
+    "updated_at_utc": "2026-12-15T14:32:12Z"
+}
+--- php
+PHP 8.3.37 (cli) (built: Dec 14 2026 17:02:56) (NTS)
+--- php modules
+[PHP Modules] bcmath calendar Core ctype curl date dom exif fileinfo filter gd gettext hash iconv igbinary ionCube Loader json libxml mbstring mysqli mysqlnd openssl pcntl pcre PDO pdo_mysql Phar posix random redis Reflection session shmop SimpleXML sockets sodium SPL ssh2 standard sysvmsg sysvsem sysvshm tokenizer xcvm_core xml xmlreader xmlwriter xsl Zend OPcache zlib  [Zend Modules] Zend OPcache the ionCube PHP Loader  
+--- nginx
+nginx version: nginx/1.31.11
+--- ffmpeg
+4.4
+7.1
+8.1
+ffmpeg_version.json
+/home/xc_vm/bin/ffmpeg_bin/4.4/ffmpeg: ffmpeg version 4.4.5-XCVM Copyright (c) 2000-2024 the FFmpeg developers
+/home/xc_vm/bin/ffmpeg_bin/7.1/ffmpeg: ffmpeg version 7.1.5-XCVM Copyright (c) 2000-2026 the FFmpeg developers
+/home/xc_vm/bin/ffmpeg_bin/8.1/ffmpeg: ffmpeg version 8.1-XCVM Copyright (c) 2000-2026 the FFmpeg developers
+--- redis
+KeyDB server v=6.3.4 sha=00000000:0 malloc=jemalloc-5.2.1 bits=64 build=3dc9b4cc17e25623
+--- mariadb
+mariadb from 11.4.13-MariaDB, client 15.2 for debian-linux-gnu (x86_64) using  EditLine wrapper

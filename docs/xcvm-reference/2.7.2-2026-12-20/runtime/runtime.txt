@@ -1,0 +1,92 @@
+--- listening (process, address)
+mariadbd	0.0.0.0:3306
+nginx	0.0.0.0:443
+nginx	0.0.0.0:80
+nginx	[::]:443
+nginx	[::]:80
+nginx_rtmp	0.0.0.0:31210
+nginx_rtmp	0.0.0.0:8880
+redis-server	0.0.0.0:6379
+sshd	0.0.0.0:22
+sshd	[::]:22
+systemd-resolve	127.0.0.53%lo:53
+xc_agent	127.0.0.1:31290
+--- unix sockets of xc_*
+/home/xc_vm/bin/cluster_bus/cluster.sock
+/home/xc_vm/bin/php/sockets/1.sock
+/home/xc_vm/bin/php/sockets/2.sock
+/home/xc_vm/bin/php/sockets/3.sock
+/home/xc_vm/bin/php/sockets/4.sock
+/home/xc_vm/bin/php/sockets/cluster_ctl.sock
+/home/xc_vm/bin/php/sockets/cluster_ingest.sock
+--- process groups (count, total rss MB)
+bash	1	3
+ffmpeg	6	306
+network	2	14
+nginx	9	110
+nginx_rtmp	9	74
+php	11	521
+php-fpm	20	345
+redis-server	2	117
+xc_agent	1	10
+--- xc_agent: fds=7 rss_mb=10 threads=11 uptime_s=330282
+    args: /home/xc_vm/bin/xc_agent/xc_agent run -role main -state /home/xc_vm/config/cluster/main_agent.json 
+    tcp peers (port, count):
+--- xc_fanout: not running
+--- crontab xc_vm
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:lines_logs # XC_VM
+0 0 * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:epg # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:streams # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:activity # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:servers # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:cache # XC_VM
+0 * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:stats # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:errors # XC_VM
+0 * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:tmdb # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:tmp # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:users # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:vod # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:series # XC_VM
+*/5 * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:watch # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:backups # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:streams_logs # XC_VM
+0 0 * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:update # XC_VM
+0 * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:cleanup # XC_VM
+0 0 * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:certbot # XC_VM
+*/5 * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:cache_engine # XC_VM
+0 * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:providers # XC_VM
+0 * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:tmdb_popular # XC_VM
+*/5 * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:plex # XC_VM
+0 4 * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:maxmind # XC_VM
+0 5 * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:proxy # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:cluster # XC_VM
+* * * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:alerts # XC_VM
+0 9 * * * /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:reminders # XC_VM
+0 5 * * 0 /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:backup_verify # XC_VM
+30 4 * * 2 /home/xc_vm/bin/php/bin/php /home/xc_vm/console.php cron:module_updates # XC_VM
+--- systemd
+[Unit]
+SourcePath=/home/xc_vm/service
+Description=XC_VM Service
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=root
+Restart=always
+RestartSec=1
+LimitNOFILE=655350
+TimeoutStopSec=30
+KillMode=mixed
+ExecStart=/bin/bash /home/xc_vm/service start
+ExecStop=/bin/bash /home/xc_vm/service stop
+ExecReload=/bin/bash /home/xc_vm/service restart
+
+[Install]
+WantedBy=multi-user.target
+--- daemons.sh
+start-stop-daemon --start --quiet --pidfile /home/xc_vm/bin/php/sockets/1.pid --exec /home/xc_vm/bin/php/sbin/php-fpm -- --daemonize --fpm-config /home/xc_vm/bin/php/etc/1.conf
+start-stop-daemon --start --quiet --pidfile /home/xc_vm/bin/php/sockets/2.pid --exec /home/xc_vm/bin/php/sbin/php-fpm -- --daemonize --fpm-config /home/xc_vm/bin/php/etc/2.conf
+start-stop-daemon --start --quiet --pidfile /home/xc_vm/bin/php/sockets/3.pid --exec /home/xc_vm/bin/php/sbin/php-fpm -- --daemonize --fpm-config /home/xc_vm/bin/php/etc/3.conf
+start-stop-daemon --start --quiet --pidfile /home/xc_vm/bin/php/sockets/4.pid --exec /home/xc_vm/bin/php/sbin/php-fpm -- --daemonize --fpm-config /home/xc_vm/bin/php/etc/4.conf
