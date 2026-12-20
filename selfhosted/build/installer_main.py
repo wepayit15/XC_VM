@@ -356,6 +356,12 @@ if __name__ == "__main__":
         run_command("systemctl daemon-reload")
         run_command("systemctl enable xc_vm")
 
+    # XC_DM v045: unattended upgrades must not restart xc_vm (needrestart override),
+    # and updated libraries are picked up by a weekly quiet-hour restart.
+    hm = f"{INSTALL_HOME}/bin/install/host_maintenance.sh"
+    if os.path.exists(hm):
+        run_command(f"sh {hm} {INSTALL_HOME}/bin/install 1 >/dev/null 2>&1 || true")
+
     server_ip = getIP()
     generate_tls_certificate(server_ip)
 

@@ -405,6 +405,38 @@ class LbInstallFlow {
 	}
 
 	/**
+	 * XC_DM host maintenance on the node (best effort, never stops the install):
+	 * a needrestart override so Ubuntu's unattended upgrades no longer restart
+	 * xc_vm.service (which dropped every viewer), and a weekly restart in the
+	 * quiet hour that picks up updated libraries. MAIN sends its own
+	 * bin/install/host_maintenance.sh and xc_dm-weekly-restart.sh to a private
+	 * directory and runs the first as root with the node's server id.
+	 */
+	public static function installHostMaintenance($rConn, callable $rRunSSH, callable $rSendFileSSH, int $rServerID): void {
+		$rFiles = ['host_maintenance.sh', 'xc_dm-weekly-restart.sh'];
+		foreach ($rFiles as $rFile) {
+			if (!is_file(MAIN_HOME . 'bin/install/' . $rFile)) {
+				echo 'Host maintenance skipped: MAIN has no bin/install/' . $rFile . "\n";
+				return;
+			}
+		}
+		$rDir = self::privateDir($rConn, $rRunSSH);
+		if ($rDir === null) {
+			echo "Host maintenance skipped: no private directory on the node\n";
+			return;
+		}
+		foreach ($rFiles as $rFile) {
+			if (!call_user_func($rSendFileSSH, $rConn, MAIN_HOME . 'bin/install/' . $rFile, $rDir . '/' . $rFile, true)) {
+				call_user_func($rRunSSH, $rConn, 'rm -rf ' . $rDir);
+				echo 'Host maintenance skipped: could not send ' . $rFile . "\n";
+				return;
+			}
+		}
+		call_user_func($rRunSSH, $rConn, 'sudo sh ' . $rDir . '/host_maintenance.sh ' . $rDir . ' ' . intval($rServerID) . ' >/dev/null 2>&1; rm -rf ' . $rDir);
+		echo "Host maintenance installed (needrestart override, weekly restart)\n";
+	}
+
+	/**
 	 * MAIN's copy of the xcvm_core installer, the script it sends to a node. A
 	 * MAIN that reached its release through updates may not have it: until
 	 * 2.6.0 the updater left bin/install out, and an install then ran

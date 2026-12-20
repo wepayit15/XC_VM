@@ -193,6 +193,8 @@ Core/Cluster/StrictQuery.php
 Core/Cluster/ViewerKey.php
 Core/Cluster/lb_settings_keys.php
 Core/Compat/
+Core/Compat/OpenClusterCore.php
+Core/Compat/cluster_commands.json
 Core/Compat/xc_vm_core.php
 Core/Config/
 Core/Config/ConfigReader.php
@@ -355,6 +357,8 @@ Core/Module/SourceDriverRegistry.php
 Core/Module/StreamFormRegistry.php
 Core/Module/TableRegistry.php
 Core/Module/TopbarRegistry.php
+Core/Net/
+Core/Net/TcpInitialWindow.php
 Core/Parsing/
 Core/Parsing/File.php
 Core/Parsing/ParserInterface.php
@@ -413,6 +417,7 @@ Domain/External/
 Domain/External/ExternalXtreamService.php
 Domain/Line/
 Domain/Line/ActiveCodeService.php
+Domain/Line/LineCountries.php
 Domain/Line/LineRepository.php
 Domain/Line/LineService.php
 Domain/Line/PackageService.php
@@ -589,12 +594,16 @@ bin/daemons.sh
 bin/free-sans.ttf
 bin/guess
 bin/install/
+bin/install/host_maintenance.sh
 bin/install/install_xcvm_core.sh
 bin/install/update_binaries.sh
 bin/install/xcvm-noderoot
+bin/install/xc_dm-weekly-restart.sh
 bin/maxmind/
+bin/maxmind/blocked_asns.json.gz
 bin/maxmind/cidr.db
 bin/maxmind/version.json
+bin/network
 bin/network.py
 bin/nginx/
 bin/nginx/client_body_temp/
@@ -1054,6 +1063,11 @@ vendor/psr/simple-cache/src/
 vendor/psr/simple-cache/src/CacheException.php
 vendor/psr/simple-cache/src/CacheInterface.php
 vendor/psr/simple-cache/src/InvalidArgumentException.php
+bin/xc_agent/xc_agent
+bin/xc_agent/OPEN
+bin/xc_agent/run.sh
+bin/xc_fanout/xc_fanout
+bin/xc_fanout/OPEN
 bin/ffmpeg_bin/8.0/ffmpeg
 bin/ffmpeg_bin/8.0/ffprobe
 bin/ffmpeg_bin/7.1/ffmpeg
