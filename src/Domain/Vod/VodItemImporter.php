@@ -494,7 +494,13 @@ class VodItemImporter {
 	 */
 	private static function reportResult($rThreadData, $rThreadType, $rFile, $rStatus, $rStreamID = 0) {
 		$rEvent = new VodImportResultEvent((int) $rThreadType, (int) SERVER_ID, (string) $rFile, (int) $rStatus, (int) $rStreamID, (string) ($rThreadData['title'] ?? ''));
-		VodImportLog::record($rEvent, $rThreadData);
+		// XC_DM: the import history is best effort — a history row that cannot be
+		// written (database hiccup, table not migrated yet) never fails the import.
+		try {
+			VodImportLog::record($rEvent, $rThreadData);
+		} catch (\Throwable $rError) {
+			error_log('VOD import history not written: ' . $rError->getMessage());
+		}
 		EventDispatcher::dispatch($rEvent);
 	}
 
