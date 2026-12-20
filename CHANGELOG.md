@@ -9,6 +9,20 @@ It runs with no licence, no external downloads and no closed components. Each ve
 
 Versions are listed newest first.
 
+**Current stable: v042** (marked stable 2026-12-20). Use v042 for production installs.
+
+---
+
+## v042 marked STABLE (2026-12-20)
+v042 has run on all four servers (MAIN and load balancers DE, DE 2, Poland; cluster mode 2, agent open-0.2.6, fanout open-1.1.5) since 2026-12-19 06:05 UTC with no faults:
+- **Agents:** flat at 11-12 open fds and 13-18 MB RSS on every load balancer (the v039 socket leak has not come back); no agent errors or crashes. Fanout fds tracked viewers.
+- **Load:** evening peak 207 viewers at once (188 on DE 2, ~51% of its 1 Gbit port), load ~3 on 6 cores.
+- **Playback:** hourly checks of random on-demand channels, about 190 cold starts on working sources. Most start in 0.5-1 s (median 0.79 s, 90th percentile 2.0 s); occasional 5-13 s starts come from the provider's own channel start.
+- **Known, accepted:** about 4% of starts gave sound without picture, all on channels whose encoder sends many recovery-point I-frames without SPS/PPS (UK: ITV 2 FHD, IT: SKY UNO FHD / +1, UK: AMC UK, UK: E! ENTERTAINMENT B). A fix exists (v043/v044, withdrawn) but would change zapping time, so it is left for later. UK: E! ENTERTAINMENT B also fails at its source.
+- **Only alert:** a provider source (Quest) down 15:19-22:11 UTC on 19 Dec.
+
+Next versions build on v042 (next number v045).
+
 ---
 
 ## v043 and v044 — withdrawn (2026-12-19)
