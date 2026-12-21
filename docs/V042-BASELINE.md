@@ -71,7 +71,7 @@ The hourly checks warn if any of these change.
 
 ## Going back to v042 behaviour
 
-- **Watchdog only (v046):** on a node, `sudo -u xc_vm rm -f /home/xc_vm/bin/xc_fanout/supervise`. The PHP monitors take the streams back; nothing restarts.
+- **Watchdog only (v046):** on a node, `sudo -u xc_vm rm -f /home/xc_vm/bin/xc_fanout/supervise`. From then on every new stream start goes the v042 way (PHP monitor `XC_VM[<id>]`), and nothing is restarted. Streams the daemon already looks after stay with it until they stop or restart (on-demand streams stop 10 s after their last viewer), then come back under PHP monitors.
 - **Full code:** the v042 hotfix files are kept (`xc_vm-selfhosted-v042-hotfix-main.tar.gz` / `-lb.tar.gz`, with checksums). Extract with `tar xzf FILE -C / --no-overwrite-dir`, then rebuild MAIN's LB package.
   - Migrations 108–113 (from v047–v050) only add columns and tables. v042's code ignores them, so the database does not need to be rolled back.
   - Back up first: `/root/backup-v047` on MAIN, `/root/backup-v046` on the load balancers.
