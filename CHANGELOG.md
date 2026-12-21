@@ -15,6 +15,16 @@ Versions are listed newest first.
 
 ---
 
+## v051 (2026-12-21)
+**One MAG portal fix. Nothing here touches stream starts, zapping, on-demand or delivery.**
+
+- **MAG language list** (the language hunk of XC_VM 2.8.0 895d5725): the portal's locale list overwrote its own variable inside the loop. From the second language on, it read an array offset on an int ("Trying to access array offset on int", panel log on MAIN 21 Dec 05:40 UTC), and only the first language could ever show as selected. Each language is now compared with the device's own setting. The same commit's guard for a missing EPG `size` is also taken.
+- Left out of that commit on purpose: its `create_link` changes (MAG play links) and removal of the firmware `update_url`. They change MAG playback and box behaviour, so they wait for a separate, tested version.
+
+Tests: `MinistraLocaleListTest`; 212 portal/Ministra/active-code tests pass; source gates pass.
+
+---
+
 ## v050 (2026-12-20)
 **VOD metadata and subtitles from XC_VM 2.8.0. Off by default. Panel and VOD import only; nothing here touches stream starts, zapping, on-demand or delivery.**
 

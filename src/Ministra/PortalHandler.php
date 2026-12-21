@@ -550,8 +550,7 @@ class PortalHandler {
 				$rOutput = [];
 
 				foreach ($ctx["locales"]["get_locales"] as $country => $code) {
-					$rSelected = $rSelected["locale"] == $code ? 1 : 0;
-					$rOutput[] = ["label" => $country, "value" => $code, "selected" => $rSelected];
+					$rOutput[] = ["label" => $country, "value" => $code, "selected" => ($rSelected["locale"] ?? null) == $code ? 1 : 0];
 				}
 
 				exit(json_encode(["js" => $rOutput]));
@@ -995,7 +994,7 @@ class PortalHandler {
 								$rEPG["js"][$i]["mark_memo"] = 0;
 								$rEPG["js"][$i]["mark_archive"] = 0;
 
-								if (count($rEPG["js"]) != (intval($rRequest["size"]) ?: 4)) {
+								if (count($rEPG["js"]) != (intval($rRequest["size"] ?? 4) ?: 4)) {
 									$i++;
 								}
 							}
