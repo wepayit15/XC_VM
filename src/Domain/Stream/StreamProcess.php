@@ -2430,6 +2430,27 @@ class StreamProcess {
 				FanoutClient::release($rID);
 				continue;
 			}
+			// XC_DM v052: a stream the supervisor gave up on (stop_failures,
+			// on_demand_failure_exit) goes back to the PHP path, as in v042: its
+			// row says down, the daemon lets go of it (its encoder is already
+			// gone), and the next streams cron pass starts a PHP monitor for it,
+			// which retries every minute and brings it back by itself when the
+			// source returns. Kept here, it was never tried again (TSN 4 on
+			// DE 2, 21 Dec: down from 07:58 UTC until released by hand).
+			if (!empty($rState['gave_up'])) {
+				if ($rWrite || $rLocal) {
+					$rSet = self::supervisedRowUpdate($rRow, $rState, (bool) SettingsManager::get('player_allow_hevc'), time());
+					unset($rSet['monitor_pid']);
+					if (count($rSet) > 0 && $rWrite) {
+						StreamStateWriter::update($rID, intval(SERVER_ID), $rSet, $db);
+						$rChanged[] = $rID;
+					} elseif (count($rSet) > 0) {
+						StreamRuntime::keep(['stream_id' => $rID], $rSet, static fn (): bool => true);
+					}
+				}
+				FanoutClient::release($rID);
+				continue;
+			}
 			$rKept[] = $rID;
 			if (!$rWrite && !$rLocal) {
 				continue;

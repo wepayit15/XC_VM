@@ -590,6 +590,34 @@ final class StreamRuntimeReadersTest extends TestCase {
 		$this->assertSame(0, $this->rRefusing->rConnects);
 	}
 
+	/**
+	 * XC_DM v052: a stream the supervisor gave up on is no longer kept as
+	 * supervised (the streams cron then starts a PHP monitor for it, which
+	 * retries every minute as in v042); its row says it is down.
+	 */
+	public function testAStreamTheSupervisorGaveUpOnGoesBackToThePhpPath(): void {
+		$this->replica();
+		file_put_contents($this->rDir . 'cluster/flows.json', json_encode(['mode' => 1, 'flows' => NodeFlows::STREAMS | NodeFlows::CONNECTIONS, 'state' => 'active', 'features' => ['fanout_events']]));
+		NodeFlows::usePath($this->rDir . 'cluster/flows.json');
+		$rStates = ['streams' => [
+			'10' => ['supervised' => true, 'running' => false, 'gave_up' => true, 'failures' => 3, 'pid' => 0, 'daemon_pid' => 900],
+		]];
+		$this->assertSame([], StreamProcess::reconcileSupervised($rStates), 'not kept: the cron starts a PHP monitor for it');
+		$this->assertSame(1, (int) StreamSource::nodeRow(10)['stream_status'], 'its row says down');
+		$this->assertNull(StreamSource::nodeRow(10)['pid']);
+		$this->assertSame(0, $this->rRefusing->rConnects);
+	}
+
+	public function testARunningSupervisedStreamIsStillKept(): void {
+		$this->replica();
+		file_put_contents($this->rDir . 'cluster/flows.json', json_encode(['mode' => 1, 'flows' => NodeFlows::STREAMS | NodeFlows::CONNECTIONS, 'state' => 'active', 'features' => ['fanout_events']]));
+		NodeFlows::usePath($this->rDir . 'cluster/flows.json');
+		$rStates = ['streams' => [
+			'10' => ['supervised' => true, 'running' => true, 'confirmed' => true, 'gave_up' => false, 'restarts' => 2, 'pid' => 5555, 'daemon_pid' => 900],
+		]];
+		$this->assertSame([10], StreamProcess::reconcileSupervised($rStates), 'restarts alone never hand a stream back');
+	}
+
 	public function testWithoutASeededStoreTheReadersKeepMainsDatabase(): void {
 		foreach (StreamRecords::data($this->rSid, StreamRecords::held($this->rSid, null)) as $rID => $rData) {
 			$this->rFixture->stream($rID, $rData, 3);
