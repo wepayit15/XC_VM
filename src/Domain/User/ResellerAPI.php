@@ -392,8 +392,10 @@ class ResellerAPI {
 				}
 			}
 
+			// XC_DM v055: these device fields are optional in the reseller MAG form; a
+			// missing one is saved as NULL as before, without an "Undefined array key" warning.
 			foreach (['parent_password', 'sn', 'stb_type', 'image_version', 'hw_version', 'device_id', 'device_id2', 'ver'] as $rKey) {
-				$rArray[$rKey] = $rData[$rKey];
+				$rArray[$rKey] = $rData[$rKey] ?? null;
 			}
 			$rUserArray['reseller_notes'] = $rData['reseller_notes'];
 			// The subscriber's Telegram username for the expiry reminders, kept when not sent.

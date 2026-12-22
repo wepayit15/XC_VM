@@ -15,6 +15,13 @@ Versions are listed newest first.
 
 ---
 
+## v055 (2026-12-22)
+
+Panel only: zapping, on-demand, fanout and the cluster are untouched.
+
+- **Reseller MAG save warnings** (`ResellerAPI.php`). Saving a MAG device from the reseller panel without the optional device fields (serial number, STB type, image/hardware version, device IDs, version) logged one "Undefined array key" warning per missing field in the panel log. They are now read with `?? null`: the saved values are the same as before (NULL when not sent), without the warnings.
+- Test `ResellerMagOptionalFieldsTest`.
+
 ## v054 (2026-12-22)
 
 On-demand start speed. Zapping between running channels, fanout and the cluster are untouched; ffmpeg and its settings are unchanged.
