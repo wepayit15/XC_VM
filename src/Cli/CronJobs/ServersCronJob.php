@@ -382,8 +382,11 @@ class ServersCronJob implements CommandInterface {
 
 		if ($rServers[SERVER_ID]['is_main']) {
 			foreach ($rServers as $rServerID => $rServerArray) {
-				if ($rServerArray['server_online'] != $rServerArray['last_status']) {
-					$db->query('UPDATE `servers` SET `last_status` = ? WHERE `id` = ?;', $rServerArray['server_online'], $rServerID);
+				if ((int) (bool) $rServerArray['server_online'] !== (int) $rServerArray['last_status']) {
+					// XC_DM v053: 1/0, never a bool (as upstream 2.8.0). A bool `true` first bind is
+					// Database::query()'s legacy unbuffered flag and gets dropped, so a server that
+					// was ever offline (e.g. a new LB before its first heartbeat) stayed at 0 for good.
+					$db->query('UPDATE `servers` SET `last_status` = ? WHERE `id` = ?;', $rServerArray['server_online'] ? 1 : 0, $rServerID);
 				}
 			}
 			$db->query('DELETE FROM `signals` WHERE `time` <= ?;', time() - 86400);

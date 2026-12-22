@@ -1174,7 +1174,7 @@ class TableController extends BaseAdminController {
 						} else {
 							$rSourceHost = strtolower((string) (parse_url($rRow['current_source'] ?? '')['host'] ?? ''));
 						}
-						$rServerOffline = (($rServers[$rRealServerId]["last_status"] ?? null) != 1);
+						$rServerOffline = empty($rServers[$rRealServerId]["server_online"]);
 
 						// Uptime seconds.
 						$rSeconds = 0 < (int) $rRow["stream_started"] ? time() - (int) $rRow["stream_started"] : 0;
@@ -1571,7 +1571,7 @@ class TableController extends BaseAdminController {
 							"server_name"    => $rRow["server_name"] ?: null,
 							"server_url"     => ($rRow["server_name"] && Authorization::check("adv", "servers")) ? "server_view?id=" . $rServerId : null,
 							"server_count"   => $rServerCnt,
-							"server_offline" => (($rServers[$rRow["server_id"]]["last_status"] ?? null) != 1),
+							"server_offline" => empty($rServers[$rRow["server_id"]]["server_online"]),
 							"clients"        => (int) $rRow["clients"],
 							"status"         => $rActualStatus,
 							"uptime"         => $rUptime,
@@ -1806,7 +1806,7 @@ class TableController extends BaseAdminController {
 							"server_name"    => $rRow["server_name"] ?: null,
 							"server_url"     => ($rRow["server_name"] && Authorization::check("adv", "servers")) ? "server_view?id=" . $rServerId : null,
 							"server_count"   => $rServerCnt,
-							"server_offline" => (($rServers[$rRow["server_id"]]["last_status"] ?? null) != 1),
+							"server_offline" => empty($rServers[$rRow["server_id"]]["server_online"]),
 							"clients"        => (int) $rRow["clients"],
 							"status"         => $rActualStatus,
 							"tmdb"           => (isset($rProperties["kinopoisk_url"]) && (string) $rProperties["kinopoisk_url"] !== ''),
@@ -3857,7 +3857,7 @@ class TableController extends BaseAdminController {
 							"server_name"      => $rRow["server_name"] ?: null,
 							"server_url"       => ($rRow["server_name"] && Authorization::check("adv", "servers")) ? "server_view?id=" . $rServerId : null,
 							"server_count"     => $rServerCnt,
-							"server_offline"   => (($rServers[$rRow["server_id"]]["last_status"] ?? null) != 1),
+							"server_offline"   => empty($rServers[$rRow["server_id"]]["server_online"]),
 							"clients"          => (int) $rRow["clients"],
 							"status"           => $rActualStatus,
 							"notes"            => !empty($rRow["notes"]) ? $rRow["notes"] : null,
