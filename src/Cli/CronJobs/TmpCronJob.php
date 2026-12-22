@@ -89,6 +89,10 @@ class TmpCronJob implements CommandInterface {
 				if ($rFile === '.' || $rFile === '..') {
 					continue;
 				}
+				// FfmpegBinaries validates this cache against the installed builds.
+				if ($rTmpPath === TMP_PATH && $rFile === 'ffmpeg_capabilities.json') {
+					continue;
+				}
 				if (is_file($fullPath) && time() - filemtime($fullPath) >= self::maxAge($rFile) && stripos($rFile, 'ministra_') === false && !self::keepsLock($fullPath)) {
 					unlink($fullPath);
 				}
