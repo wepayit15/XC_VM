@@ -3,17 +3,18 @@
 Every released XC_DM version, newest first, with the exact code it was built from.
 Click a commit to browse the code at that version, or download it with GitHub's **Code → Download ZIP** from that page.
 
-- **Current:** v056 (installed on all servers since 2026-12-22).
+- **Current:** v057 (installed on all servers since 2026-12-22).
 - **Stable baseline:** v042, the fast-zapping, on-demand-safe reference ([docs/V042-BASELINE.md](docs/V042-BASELINE.md)).
 - **Withdrawn (never installed):** v043, v044.
 - Full details of each version: [CHANGELOG.md](CHANGELOG.md).
 
 Each version ships as `xc_vm-selfhosted-vNNN.run` (fresh install), `…-hotfix-main/lb.tar.gz` (update a running server),
-`xc_dm-fresh-install-vNNN.zip` (fresh install bundle, from v042, v052, v053, v054, v055, v056 on) and `xc_vm-selfhosted-vNNN.zip` (build kit).
+`xc_dm-fresh-install-vNNN.zip` (fresh install bundle, from v042, v052, v053, v054, v055, v056, v057 on) and `xc_vm-selfhosted-vNNN.zip` (build kit).
 
 | Version | Date | Code | Summary |
 |---|---|---|---|
-| **v056** **(current)** | 2026-12-22 | [`e5d8ddc1`](https://github.com/wepayit15/xc_dm/tree/e5d8ddc1) | MAG portal applies the line's category template (categories hidden, renamed and ordered; items in hidden categories left out). |
+| **v057** **(current)** | 2026-12-22 | [`f09bf62e`](https://github.com/wepayit15/xc_dm/tree/f09bf62e) | Temp cleanup keeps the ffmpeg capabilities cache: no rescan of every ffmpeg build (0.15–0.4 s) on the next stream start. |
+| v056 | 2026-12-22 | [`e5d8ddc1`](https://github.com/wepayit15/xc_dm/tree/e5d8ddc1) | MAG portal applies the line's category template (categories hidden, renamed and ordered; items in hidden categories left out). |
 | v055 | 2026-12-22 | [`b8c1e581`](https://github.com/wepayit15/xc_dm/tree/b8c1e581) | Reseller MAG save: optional device fields read with `?? null` (no more "Undefined array key" warnings). Panel only. |
 | v054 | 2026-12-22 | [`fcd931d4`](https://github.com/wepayit15/xc_dm/tree/fcd931d4) | Faster on-demand starts: `console.php monitor` registers its command directly and runs without OPcache (~0.13 s per cold start). |
 | v053 | 2026-12-22 | [`ed993798`](https://github.com/wepayit15/xc_dm/tree/ed993798) | Manage Streams "server offline" flag reads the live `server_online`; the servers cron writes `last_status` as 1/0 (a bool was dropped, so a server once offline stayed flagged). Panel display only. |
