@@ -38,6 +38,12 @@ if (php_sapi_name() !== 'cli') {
 
 // ─── Bootstrap ───────────────────────────────────────────────────
 
+// Only the monitor has a fixed command. Keep normal bootstrap and module hooks.
+$xcMonitorOnly = ($argv[1] ?? null) === 'monitor';
+// This CLI process cannot reuse opcodes from a prior monitor launch.
+if ($xcMonitorOnly && function_exists('ini_set')) {
+    @ini_set('opcache.enable', '0');
+}
 require_once __DIR__ . '/bootstrap.php';
 // CommandInterface / CommandRegistry are PSR-4 autoloaded via Composer.
 
@@ -62,6 +68,11 @@ $rCommandDirs = [
 	__DIR__ . '/Cli/Commands' => 'XcVm\\Cli\\Commands\\',
 	__DIR__ . '/Cli/CronJobs' => 'XcVm\\Cli\\CronJobs\\',
 ];
+
+if ($xcMonitorOnly) {
+    $rRegistry->register(new \XcVm\Cli\Commands\MonitorCommand());
+    $rCommandDirs = [];
+}
 
 foreach ($rCommandDirs as $rDir => $rNamespace) {
 	if (!is_dir($rDir)) {
