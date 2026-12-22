@@ -3,17 +3,18 @@
 Every released XC_DM version, newest first, with the exact code it was built from.
 Click a commit to browse the code at that version, or download it with GitHub's **Code → Download ZIP** from that page.
 
-- **Current:** v053 (installed on all servers since 2026-12-22).
+- **Current:** v054 (installed on all servers since 2026-12-22).
 - **Stable baseline:** v042, the fast-zapping, on-demand-safe reference ([docs/V042-BASELINE.md](docs/V042-BASELINE.md)).
 - **Withdrawn (never installed):** v043, v044.
 - Full details of each version: [CHANGELOG.md](CHANGELOG.md).
 
 Each version ships as `xc_vm-selfhosted-vNNN.run` (fresh install), `…-hotfix-main/lb.tar.gz` (update a running server),
-`xc_dm-fresh-install-vNNN.zip` (fresh install bundle, from v042, v052, v053 on) and `xc_vm-selfhosted-vNNN.zip` (build kit).
+`xc_dm-fresh-install-vNNN.zip` (fresh install bundle, from v042, v052, v053, v054 on) and `xc_vm-selfhosted-vNNN.zip` (build kit).
 
 | Version | Date | Code | Summary |
 |---|---|---|---|
-| **v053** **(current)** | 2026-12-22 | [`ed993798`](https://github.com/wepayit15/xc_dm/tree/ed993798) | Manage Streams "server offline" flag reads the live `server_online`; the servers cron writes `last_status` as 1/0 (a bool was dropped, so a server once offline stayed flagged). Panel display only. |
+| **v054** **(current)** | 2026-12-22 | [`fcd931d4`](https://github.com/wepayit15/xc_dm/tree/fcd931d4) | Faster on-demand starts: `console.php monitor` registers its command directly and runs without OPcache (~0.13 s per cold start). |
+| v053 | 2026-12-22 | [`ed993798`](https://github.com/wepayit15/xc_dm/tree/ed993798) | Manage Streams "server offline" flag reads the live `server_online`; the servers cron writes `last_status` as 1/0 (a bool was dropped, so a server once offline stayed flagged). Panel display only. |
 | v052 | 2026-12-21 | [`2a9748be`](https://github.com/wepayit15/xc_dm/tree/2a9748be56b8cb1c75a5128bf1c8f62fc22c7c17) | Fix to v046: a stream the watchdog gave up on is retried again, as in v042. Nothing here changes zapping, on-demand starts or working streams. |
 | **v051** | 2026-12-21 | [`fff8a674`](https://github.com/wepayit15/xc_dm/tree/fff8a67410a3a1312a797af8e1c0e9dade2d61bc) | One MAG portal fix. Nothing here touches stream starts, zapping, on-demand or delivery. |
 | **v050** | 2026-12-20 | [`3ec85afb`](https://github.com/wepayit15/xc_dm/tree/3ec85afb260d2734674c0371805bd2072ffc6035) | VOD metadata and subtitles from XC_VM 2.8.0. Off by default. Panel and VOD import only; nothing here touches stream starts, zapping, on-demand or deli… |
