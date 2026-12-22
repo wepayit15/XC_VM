@@ -10,6 +10,7 @@ use XcVm\Domain\Stream\CategoryService;
 use XcVm\Domain\Stream\StreamSorter;
 use XcVm\Domain\User\UserRepository;
 use XcVm\Infrastructure\Cache\CacheReader;
+use XcVm\Ministra\PortalCategoryTemplate;
 use XcVm\Ministra\PortalHandler;
 
 header("Cache-Control: no-store, no-cache, must-revalidate");
@@ -1022,6 +1023,7 @@ function getSeriesItems(
 	}
 
 	$rOutputSeries = [];
+	$rSeriesHidden = PortalCategoryTemplate::hiddenIds(is_array($rDevice) ? $rDevice : null, "series");
 
 	foreach ($rSeries as $rSeriesID => $rSeriesO) {
 		$rSeriesO["last_modified"] = $rSeriesO["last_modified_stream"];
@@ -1031,6 +1033,11 @@ function getSeriesItems(
 		}
 
 		if (!empty($rCategoryID) && !in_array($rCategoryID, $rSeriesCategories)) {
+		} elseif (!PortalCategoryTemplate::itemVisible($rSeriesCategories, $rSeriesHidden)
+			|| (!empty($rCategoryID) && is_numeric($rCategoryID) && in_array((int) $rCategoryID, $rSeriesHidden, true))
+			|| (!empty($rPicking["genre"]) && $rPicking["genre"] != "*" && is_numeric($rPicking["genre"]) && in_array((int) $rPicking["genre"], $rSeriesHidden, true))
+		) {
+			// XC_DM v056: hidden by the line's category template.
 		} else {
 			if (in_array($rCategoryID, $rSeriesCategories)) {
 				$rSeriesO["category_id"] = $rCategoryID;
@@ -1156,6 +1163,28 @@ function getItems(
 	$rAdultCategories = CategoryService::getAdultIDs($rCategories);
 	$rKey = $rStart + 1;
 	$rWhereV = $rWhere = [];
+
+	// XC_DM v056: the line's category template. A hidden category lists nothing,
+	// and a stream whose categories are all hidden is left out of every list,
+	// as the Xtream API does for the apps. Without a template nothing changes.
+	$rTemplateHidden = PortalCategoryTemplate::hiddenIdsForTypes(is_array($rDevice) ? $rDevice : null, $rTypes);
+	if ($rTemplateHidden !== []) {
+		$rRequested = [];
+		if (!empty($rCategoryID)) {
+			$rRequested[] = $rCategoryID;
+		}
+		if (!empty($rPicking["genre"]) && $rPicking["genre"] != "*") {
+			$rRequested[] = $rPicking["genre"];
+		}
+		foreach ($rRequested as $rRequestedID) {
+			if (is_numeric($rRequestedID) && in_array((int) $rRequestedID, $rTemplateHidden, true)) {
+				return $additionalOptions ? null : $rStreams;
+			}
+		}
+		[$rHiddenSql, $rHiddenBinds] = PortalCategoryTemplate::excludeHiddenSql($rTemplateHidden);
+		$rWhere[] = $rHiddenSql;
+		array_push($rWhereV, ...$rHiddenBinds);
+	}
 
 	if (0 >= count($rTypes)) {
 	} else {

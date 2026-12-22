@@ -791,7 +791,8 @@ class PortalHandler {
 					"censored" => 0,
 				];
 			}
-			foreach ($rCategories as $rCategory) {
+			// XC_DM v056: the line's category template hides, renames and orders these.
+			foreach (PortalCategoryTemplate::categories($rCategories, is_array($ctx["device"]["category_ids"] ?? null) ? $ctx["device"]["category_ids"] : [], "movie", $ctx["device"] ?? null) as $rCategory) {
 				if ($rCategory["category_type"] == "movie"
 					&& in_array($rCategory["id"], $ctx["device"]["category_ids"])
 				) {
@@ -1033,7 +1034,8 @@ class PortalHandler {
 					];
 				}
 
-				foreach ($rCategories as $rCategory) {
+				// XC_DM v056: the line's category template hides, renames and orders these.
+				foreach (PortalCategoryTemplate::categories($rCategories, $rCategoryIDs, "live", $ctx["device"] ?? null) as $rCategory) {
 					if ($rCategory["category_type"] == "live"
 						&& in_array($rCategory["id"], $rCategoryIDs)
 					) {
@@ -1133,7 +1135,8 @@ class PortalHandler {
 					];
 				}
 
-				foreach ($rCategories as $rCategory) {
+				// XC_DM v056: the line's category template hides, renames and orders these.
+				foreach (PortalCategoryTemplate::categories($rCategories, $rCategoryIDs, "movie", $ctx["device"] ?? null) as $rCategory) {
 					if ($rCategory["category_type"] == "movie"
 						&& in_array($rCategory["id"], $rCategoryIDs)
 					) {
@@ -1152,7 +1155,8 @@ class PortalHandler {
 				$rOutput = [];
 				$rOutput["js"][] = ["id" => "*", "title" => "*"];
 
-				foreach ($rCategories as $rCategory) {
+				// XC_DM v056: the line's category template hides, renames and orders these.
+				foreach (PortalCategoryTemplate::categories($rCategories, $rCategoryIDs, "movie", $ctx["device"] ?? null) as $rCategory) {
 					if ($rCategory["category_type"] == "movie"
 						&& in_array($rCategory["id"], $rCategoryIDs)
 					) {
@@ -1360,7 +1364,8 @@ class PortalHandler {
 					];
 				}
 
-				foreach ($rCategories as $rCategory) {
+				// XC_DM v056: the line's category template hides, renames and orders these.
+				foreach (PortalCategoryTemplate::categories($rCategories, $rCategoryIDs, "series", $ctx["device"] ?? null) as $rCategory) {
 					if ($rCategory["category_type"] == "series"
 						&& in_array($rCategory["id"], $rCategoryIDs)
 					) {
@@ -1379,7 +1384,8 @@ class PortalHandler {
 				$rOutput = [];
 				$rOutput["js"][] = ["id" => "*", "title" => "*"];
 
-				foreach ($rCategories as $rCategory) {
+				// XC_DM v056: the line's category template hides, renames and orders these.
+				foreach (PortalCategoryTemplate::categories($rCategories, $rCategoryIDs, "series", $ctx["device"] ?? null) as $rCategory) {
 					if ($rCategory["category_type"] == "series"
 						&& in_array($rCategory["id"], $rCategoryIDs)
 					) {
