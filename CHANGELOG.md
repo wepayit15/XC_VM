@@ -15,6 +15,12 @@ Versions are listed newest first.
 
 ---
 
+## v067 (2026-12-23)
+
+Resellers choose several countries for a line, MAG or Enigma. The reseller form's single "Forced Country" becomes a multi-select "Countries" (search, several picks) that saves `lines.allowed_countries`: the line plays only from those countries (the check every login and play already makes; an undetermined country is allowed). Resellers pick only from the global Allowed Countries (Settings > Streaming; every country when that is ALL), checked on the server too (`ForcedCountryPolicy::choosable/resolveAllowed`). Same permission as before ("Can set forced country" on the reseller). A package with a forced country still decides alone (the list is cleared). Saving a list clears a single forced country the reseller had set. Panel only: no change to streaming.
+
+- Tests: `ForcedCountryPolicyTest` (several countries, outside the global list refused, no permission refused, package wins, ALL).
+
 ## v066 (2026-12-23)
 
 Panel sidebar: the brand showed "XC_DM" twice (the small logo image and the name). It now shows one brand mark in the admin and reseller sidebars: an orange bolt badge and the name in a warm gradient with a light sweep every few seconds (still under reduced-motion), and in the admin sidebar the installed XC_DM version next to it (from `XC_VM_BUILD`, e.g. `v066`). The setup top bar shows the name without the old logo. `XC_VM_VERSION` (2.7.4, used for node compatibility and updates) is unchanged. Panel UI only.

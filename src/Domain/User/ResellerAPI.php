@@ -52,7 +52,7 @@ class ResellerAPI {
 	 * @return array Action result.
 	 */
 	public static function processData(string $rType, array $rData) {
-		$rArray = ['line' => ['edit', 'trial', 'bouquets_selected', 'bouquets_present', 'bouquet_order', 'pair_id', 'username', 'password', 'member_id', 'package', 'contact', 'telegram', 'reseller_notes', 'allowed_ips', 'allowed_ua', 'bypass_ua', 'is_isplock', 'isp_clear', 'forced_country', 'category_template_id'], 'mag' => ['ua_policy_present', 'lock_user_agent', 'allowed_user_agents', 'edit', 'trial', 'bouquets_selected', 'bouquets_present', 'bouquet_order', 'pair_id', 'mac', 'member_id', 'package', 'parent_password', 'sn', 'stb_type', 'image_version', 'hw_version', 'device_id', 'device_id2', 'ver', 'telegram', 'reseller_notes', 'allowed_ips', 'is_isplock', 'isp_clear', 'forced_country', 'category_template_id'], 'enigma' => ['edit', 'trial', 'bouquets_selected', 'bouquets_present', 'bouquet_order', 'pair_id', 'mac', 'member_id', 'package', 'modem_mac', 'local_ip', 'enigma_version', 'cpu', 'lversion', 'token', 'telegram', 'reseller_notes', 'allowed_ips', 'is_isplock', 'isp_clear', 'forced_country', 'category_template_id'], 'user' => ['edit', 'username', 'password', 'owner_id', 'email', 'reseller_dns', 'notes', 'member_group_id'], 'ticket' => ['edit', 'message', 'title', 'respond'], 'profile' => ['email', 'password', 'api_key', 'reseller_dns', 'theme', 'hue', 'timezone', 'lang']];
+		$rArray = ['line' => ['edit', 'trial', 'bouquets_selected', 'bouquets_present', 'bouquet_order', 'pair_id', 'username', 'password', 'member_id', 'package', 'contact', 'telegram', 'reseller_notes', 'allowed_ips', 'allowed_ua', 'bypass_ua', 'is_isplock', 'isp_clear', 'forced_country', 'allowed_countries', 'allowed_countries_present', 'category_template_id'], 'mag' => ['ua_policy_present', 'lock_user_agent', 'allowed_user_agents', 'edit', 'trial', 'bouquets_selected', 'bouquets_present', 'bouquet_order', 'pair_id', 'mac', 'member_id', 'package', 'parent_password', 'sn', 'stb_type', 'image_version', 'hw_version', 'device_id', 'device_id2', 'ver', 'telegram', 'reseller_notes', 'allowed_ips', 'is_isplock', 'isp_clear', 'forced_country', 'allowed_countries', 'allowed_countries_present', 'category_template_id'], 'enigma' => ['edit', 'trial', 'bouquets_selected', 'bouquets_present', 'bouquet_order', 'pair_id', 'mac', 'member_id', 'package', 'modem_mac', 'local_ip', 'enigma_version', 'cpu', 'lversion', 'token', 'telegram', 'reseller_notes', 'allowed_ips', 'is_isplock', 'isp_clear', 'forced_country', 'allowed_countries', 'allowed_countries_present', 'category_template_id'], 'user' => ['edit', 'username', 'password', 'owner_id', 'email', 'reseller_dns', 'notes', 'member_group_id'], 'ticket' => ['edit', 'message', 'title', 'respond'], 'profile' => ['email', 'password', 'api_key', 'reseller_dns', 'theme', 'hue', 'timezone', 'lang']];
 
 		foreach ($rData as $rKey => $rValue) {
 			if (!in_array($rKey, $rArray[$rType])) {
@@ -392,6 +392,21 @@ class ResellerAPI {
 				}
 			}
 
+			// XC_DM v067: several countries the line may play from (lines.allowed_countries).
+			try {
+				$rAllowed = ForcedCountryPolicy::resolveAllowed($rPackage ?? [], self::$rUserInfo, $rData);
+			} catch (\InvalidArgumentException) {
+				return ['status' => STATUS_INVALID_INPUT, 'data' => $rData];
+			}
+			if ($rAllowed !== false) {
+				$rUserArray['allowed_countries'] = $rAllowed;
+				// The list is the rule; a single forced country of the reseller's is cleared
+				// (a package's forced country still wins: resolve() returned it above).
+				if (empty($rPackage['forced_country'])) {
+					$rUserArray['forced_country'] = null;
+				}
+			}
+
 			// XC_DM v055: these device fields are optional in the reseller MAG form; a
 			// missing one is saved as NULL as before, without an "Undefined array key" warning.
 			foreach (['parent_password', 'sn', 'stb_type', 'image_version', 'hw_version', 'device_id', 'device_id2', 'ver'] as $rKey) {
@@ -724,6 +739,21 @@ class ResellerAPI {
 					$rUserArray['forced_country'] = ForcedCountryPolicy::resolve($rPackage ?? [], self::$rUserInfo, $rData);
 				} catch (\InvalidArgumentException) {
 					return ['status' => STATUS_INVALID_INPUT, 'data' => $rData];
+				}
+			}
+
+			// XC_DM v067: several countries the line may play from (lines.allowed_countries).
+			try {
+				$rAllowed = ForcedCountryPolicy::resolveAllowed($rPackage ?? [], self::$rUserInfo, $rData);
+			} catch (\InvalidArgumentException) {
+				return ['status' => STATUS_INVALID_INPUT, 'data' => $rData];
+			}
+			if ($rAllowed !== false) {
+				$rUserArray['allowed_countries'] = $rAllowed;
+				// The list is the rule; a single forced country of the reseller's is cleared
+				// (a package's forced country still wins: resolve() returned it above).
+				if (empty($rPackage['forced_country'])) {
+					$rUserArray['forced_country'] = null;
 				}
 			}
 
@@ -1237,6 +1267,21 @@ class ResellerAPI {
 					$rArray['forced_country'] = ForcedCountryPolicy::resolve($rPackage ?? [], self::$rUserInfo, $rData);
 				} catch (\InvalidArgumentException) {
 					return ['status' => STATUS_INVALID_INPUT, 'data' => $rData];
+				}
+			}
+
+			// XC_DM v067: several countries the line may play from (lines.allowed_countries).
+			try {
+				$rAllowed = ForcedCountryPolicy::resolveAllowed($rPackage ?? [], self::$rUserInfo, $rData);
+			} catch (\InvalidArgumentException) {
+				return ['status' => STATUS_INVALID_INPUT, 'data' => $rData];
+			}
+			if ($rAllowed !== false) {
+				$rArray['allowed_countries'] = $rAllowed;
+				// The list is the rule; a single forced country of the reseller's is cleared
+				// (a package's forced country still wins: resolve() returned it above).
+				if (empty($rPackage['forced_country'])) {
+					$rArray['forced_country'] = null;
 				}
 			}
 

@@ -1,20 +1,24 @@
 <?php if (!empty($rUserInfo['can_set_forced_country'])):
-    $rCurrentCountry = strtoupper(trim((string) ($rForcedCountryLine ?? '')));
+    // XC_DM v067: the countries the line may play from (several), chosen from the
+    // global Allowed Countries only. A package with a forced country decides alone.
     $rPackageCountry = strtoupper(trim((string) ($rForcedCountryPackage ?? '')));
-    $rInheritOption = $language::get('forced_country_inherit_option');
-    $rOptionalHelp = $language::get('forced_country_optional_help');
+    $rChoosable = \XcVm\Domain\Line\ForcedCountryPolicy::choosable();
+    $rCountryNames = \XcVm\Core\Reference\GeoReference::countryCodes();
+    $rCurrentList = \XcVm\Domain\Line\LineCountries::of(is_array($rLine ?? null) ? $rLine : []);
+    $rCurrentForced = strtoupper(trim((string) ($rForcedCountryLine ?? '')));
+    if ($rCurrentList === [] && $rCurrentForced !== '' && $rCurrentForced !== 'ALL') {
+        $rCurrentList = [$rCurrentForced];
+    }
     $rPackageHelp = $language::get('forced_country_package_help');
+    $rOptionalHelp = 'Optional. Viewers can only play from the countries chosen. Leave empty to allow all of: ' . implode(', ', array_map(fn($rC) => $rCountryNames[$rC] ?? $rC, $rChoosable)) . '.';
     $rScriptJsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 ?>
 <div class="mb-6">
-    <label class="form-label" for="forced_country"><?= htmlspecialchars($language::get('forced_country'), ENT_QUOTES); ?></label>
-    <select name="forced_country" id="forced_country" class="form-select" <?= $rPackageCountry !== '' ? 'disabled' : ''; ?>>
-        <option value=""><?= htmlspecialchars($rInheritOption, ENT_QUOTES); ?></option>
-        <?php if ($rPackageCountry !== '' && !array_key_exists($rPackageCountry, \XcVm\Core\Reference\GeoReference::countryCodes())): ?>
-            <option value="<?= htmlspecialchars($rPackageCountry, ENT_QUOTES); ?>" data-package-only selected><?= htmlspecialchars($rPackageCountry, ENT_QUOTES); ?></option>
-        <?php endif; ?>
-        <?php foreach (\XcVm\Core\Reference\GeoReference::countryCodes() as $rCode => $rName): ?>
-            <option value="<?= htmlspecialchars($rCode, ENT_QUOTES); ?>" <?= (($rPackageCountry ?: $rCurrentCountry) === $rCode) ? 'selected' : ''; ?>><?= htmlspecialchars($rName, ENT_QUOTES); ?></option>
+    <label class="form-label" for="allowed_countries">Countries</label>
+    <input type="hidden" name="allowed_countries_present" id="allowed_countries_present" value="<?= $rPackageCountry !== '' ? '' : '1'; ?>">
+    <select name="allowed_countries[]" id="allowed_countries" class="form-select" multiple="multiple" data-placeholder="All allowed countries" <?= $rPackageCountry !== '' ? 'disabled' : ''; ?>>
+        <?php foreach ($rChoosable as $rCode): ?>
+            <option value="<?= htmlspecialchars($rCode, ENT_QUOTES); ?>" <?= ($rPackageCountry !== '' ? $rPackageCountry === $rCode : in_array($rCode, $rCurrentList, true)) ? 'selected' : ''; ?>><?= htmlspecialchars($rCountryNames[$rCode] ?? $rCode, ENT_QUOTES); ?></option>
         <?php endforeach; ?>
     </select>
     <div class="form-text" id="forced_country_help"><?= htmlspecialchars($rPackageCountry !== '' ? $rPackageHelp : $rOptionalHelp, ENT_QUOTES); ?></div>
@@ -22,22 +26,27 @@
 <script>
 var resellerForcedCountryPackageHelp = <?= json_encode($rPackageHelp, $rScriptJsonFlags); ?>;
 var resellerForcedCountryOptionalHelp = <?= json_encode($rOptionalHelp, $rScriptJsonFlags); ?>;
+var resellerCountriesCurrent = <?= json_encode($rCurrentList, $rScriptJsonFlags); ?>;
 window.updateResellerForcedCountry = function(packageCountry, currentCountry) {
-    var field = document.getElementById('forced_country');
+    var field = document.getElementById('allowed_countries');
+    var present = document.getElementById('allowed_countries_present');
     if (!field) { return; }
     packageCountry = String(packageCountry || '').toUpperCase();
-    field.querySelectorAll('[data-package-only]').forEach(function(option) { option.remove(); });
-    var hasPackageCountry = Array.prototype.some.call(field.options, function(option) { return option.value === packageCountry; });
-    if (packageCountry && !hasPackageCountry) {
-        var inherited = new Option(packageCountry, packageCountry);
-        inherited.dataset.packageOnly = '1';
-        field.add(inherited);
-    }
+    var want = packageCountry ? [packageCountry] : resellerCountriesCurrent;
+    Array.prototype.forEach.call(field.options, function(option) { option.selected = want.indexOf(option.value) !== -1; });
     field.disabled = packageCountry !== '';
-    field.value = packageCountry || String(currentCountry || '').toUpperCase();
+    if (present) { present.value = packageCountry ? '' : '1'; }
+    if (window.jQuery && jQuery.fn.select2) { jQuery(field).trigger('change'); }
     document.getElementById('forced_country_help').textContent = packageCountry
         ? resellerForcedCountryPackageHelp
         : resellerForcedCountryOptionalHelp;
 };
+jQuery(function() {
+    var $f = jQuery('#allowed_countries');
+    $f.on('change', function() { if (!this.disabled) { resellerCountriesCurrent = jQuery(this).val() || []; } });
+    if (jQuery.fn.select2) {
+        $f.select2({ width: '100%', placeholder: $f.data('placeholder'), closeOnSelect: false, dropdownParent: $f.parent() });
+    }
+});
 </script>
 <?php endif; ?>
