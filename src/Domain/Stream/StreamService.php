@@ -444,16 +444,19 @@ class StreamService {
 					if ($rWritten) {
 						$rInsertID = $rNewID;
 						$rStreamExists = [];
+						$rODBefore = [];
 
 						if (isset($rData['edit']) || isset($rImportStream['id'])) {
-							$db->query('SELECT `server_stream_id`, `server_id` FROM `streams_servers` WHERE `stream_id` = ?;', $rInsertID);
+							$db->query('SELECT `server_stream_id`, `server_id`, `on_demand` FROM `streams_servers` WHERE `stream_id` = ?;', $rInsertID);
 
 							foreach ($db->get_rows() as $rRow) {
 								$rStreamExists[intval($rRow['server_id'])] = intval($rRow['server_stream_id']);
+								$rODBefore[intval($rRow['server_id'])] = intval($rRow['on_demand']);
 							}
 						}
 
 						$rStreamsAdded = [];
+						$rODAfter = [];
 						$rServerTree = json_decode($rData['server_tree_data'], true);
 
 						foreach ($rServerTree as $rServer) {
@@ -461,6 +464,7 @@ class StreamService {
 								$rServerID = intval($rServer['id']);
 								$rStreamsAdded[] = $rServerID;
 								$rOD = intval(in_array($rServerID, ($rData['on_demand'] ?? [])));
+								$rODAfter[$rServerID] = $rOD;
 
 								if ($rServer['parent'] == 'source') {
 									$rParent = null;
@@ -478,6 +482,8 @@ class StreamService {
 
 						foreach ($rStreamExists as $rServerID => $rDBID) {
 							if (!in_array($rServerID, $rStreamsAdded)) {
+								// XC_DM v058: stop it there first (the stop needs the row).
+								StreamServerChange::stopOn([$rInsertID], (int) $rServerID);
 								StreamRepository::deleteStream($rInsertID, $rServerID, false, false);
 							}
 						}
@@ -513,6 +519,13 @@ class StreamService {
 
 						if ($rRestart) {
 							ApiClient::request(['action' => 'stream', 'sub' => 'start', 'stream_ids' => [$rInsertID], 'async' => true]);
+						} elseif (isset($rData['edit']) || isset($rImportStream['id'])) {
+							// XC_DM v058: start it where it became always-on (only there).
+							$rStartBy = [];
+							foreach (StreamServerChange::diff($rODBefore, $rODAfter)['start'] as $rServerID) {
+								$rStartBy[$rServerID] = [$rInsertID];
+							}
+							StreamServerChange::startOn($rStartBy);
 						}
 
 						foreach ($rBouquets as $rBouquet) {
@@ -693,10 +706,14 @@ class StreamService {
 			}
 
 			$rDeleteServers = $rStreamExists = [];
-			$db->query('SELECT `stream_id`, `server_stream_id`, `server_id` FROM `streams_servers` WHERE `stream_id` IN (' . implode(',', array_map('intval', $rStreamIDs)) . ');');
+			// XC_DM v058: each stream's servers and on_demand before and after, so
+			// a removed server stops the stream and a new always-on one starts it.
+			$rServersBefore = $rServersAfter = [];
+			$db->query('SELECT `stream_id`, `server_stream_id`, `server_id`, `on_demand` FROM `streams_servers` WHERE `stream_id` IN (' . implode(',', array_map('intval', $rStreamIDs)) . ');');
 
 			foreach ($db->get_rows() as $rRow) {
 				$rStreamExists[intval($rRow['stream_id'])][intval($rRow['server_id'])] = intval($rRow['server_stream_id']);
+				$rServersBefore[intval($rRow['stream_id'])][intval($rRow['server_id'])] = intval($rRow['on_demand']);
 			}
 			$rBouquets = BouquetService::getAllSimple();
 			$rDelOptions = $rAddBouquet = $rDelBouquet = [];
@@ -753,6 +770,7 @@ class StreamService {
 								}
 
 								$rStreamsAdded[] = $rServerID;
+								$rServersAfter[$rStreamID][$rServerID] = $rOD;
 
 								if (isset($rStreamExists[$rStreamID][$rServerID])) {
 									$db->query('UPDATE `streams_servers` SET `parent_id` = ?, `on_demand` = ? WHERE `server_stream_id` = ?;', $rParent, $rOD, $rStreamExists[$rStreamID][$rServerID]);
@@ -834,6 +852,8 @@ class StreamService {
 			}
 
 			foreach ($rDeleteServers as $rServerID => $rDeleteIDs) {
+				// XC_DM v058: stop it there first (the stop needs the row).
+				StreamServerChange::stopOn($rDeleteIDs, (int) $rServerID);
 				StreamRepository::deleteStreamsByServer($rDeleteIDs, $rServerID, false);
 			}
 
@@ -867,6 +887,19 @@ class StreamService {
 
 			if (isset($rData['restart_on_edit'])) {
 				ApiClient::request(['action' => 'stream', 'sub' => 'start', 'stream_ids' => array_values($rStreamIDs), 'async' => true]);
+			} elseif (isset($rData['c_server_tree']) && in_array($rData['server_type'] ?? null, ['ADD', 'SET'])) {
+				// XC_DM v058: start each stream where it became always-on (only there).
+				$rStartBy = [];
+				foreach ($rServersAfter as $rStreamID => $rAfter) {
+					$rBefore = $rServersBefore[$rStreamID] ?? [];
+					if (($rData['server_type'] ?? null) === 'ADD') {
+						$rAfter = $rAfter + $rBefore;
+					}
+					foreach (StreamServerChange::diff($rBefore, $rAfter)['start'] as $rServerID) {
+						$rStartBy[$rServerID][] = (int) $rStreamID;
+					}
+				}
+				StreamServerChange::startOn($rStartBy);
 			}
 		}
 
