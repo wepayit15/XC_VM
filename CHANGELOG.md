@@ -17,7 +17,7 @@ Versions are listed newest first.
 
 ## v066 (2026-12-23)
 
-Panel sidebar: the brand showed "XC_DM" twice (the small logo image and the name). The logo is gone from the admin and reseller sidebars and the setup top bar; the admin sidebar shows the installed XC_DM version next to the name (from `XC_VM_BUILD`, e.g. `v066`). `XC_VM_VERSION` (2.7.4, used for node compatibility and updates) is unchanged. Panel UI only.
+Panel sidebar: the brand showed "XC_DM" twice (the small logo image and the name). It now shows one brand mark in the admin and reseller sidebars: an orange bolt badge and the name in a warm gradient with a light sweep every few seconds (still under reduced-motion), and in the admin sidebar the installed XC_DM version next to it (from `XC_VM_BUILD`, e.g. `v066`). The setup top bar shows the name without the old logo. `XC_VM_VERSION` (2.7.4, used for node compatibility and updates) is unchanged. Panel UI only.
 
 ## v065 (2026-12-23)
 
