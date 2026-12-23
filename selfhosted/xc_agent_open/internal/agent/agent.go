@@ -680,6 +680,10 @@ func (a *Agent) features() []string {
 
 func (a *Agent) featuresLocked() []string {
 	out := append([]string{}, Features...)
+	if a.Rep != nil {
+		// POST /v1/streams_sync (ReplicaStreamCache::FEATURE_SYNC).
+		out = append(out, "streams_sync")
+	}
 	if a.DP != nil && a.DP.Status()["bound"] == true {
 		out = append(out, "relay")
 	}

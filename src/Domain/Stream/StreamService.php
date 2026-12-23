@@ -517,17 +517,6 @@ class StreamService {
 							$db->query('INSERT INTO `streams_options`(`stream_id`, `argument_id`, `value`) VALUES(?, 22, ?);', $rInsertID, (string) (int) $rData['max_height']);
 						}
 
-						if ($rRestart) {
-							ApiClient::request(['action' => 'stream', 'sub' => 'start', 'stream_ids' => [$rInsertID], 'async' => true]);
-						} elseif (isset($rData['edit']) || isset($rImportStream['id'])) {
-							// XC_DM v058: start it where it became always-on (only there).
-							$rStartBy = [];
-							foreach (StreamServerChange::diff($rODBefore, $rODAfter)['start'] as $rServerID) {
-								$rStartBy[$rServerID] = [$rInsertID];
-							}
-							StreamServerChange::startOn($rStartBy);
-						}
-
 						foreach ($rBouquets as $rBouquet) {
 							BouquetService::addItems('stream', $rBouquet, $rInsertID);
 						}
@@ -542,6 +531,21 @@ class StreamService {
 
 						StreamProcess::updateStream($rInsertID);
 						EventDispatcher::dispatch(new StreamsChangedEvent([(int) $rInsertID]));
+
+						// XC_DM v060: start only after the change is stamped
+						// (StreamsChangedEvent bumps its version). Before, the start went
+						// out first and a server the edit had just added did not hold the
+						// stream yet: it stopped and never started (23 Dec, stream 195).
+						if ($rRestart) {
+							ApiClient::request(['action' => 'stream', 'sub' => 'start', 'stream_ids' => [$rInsertID], 'async' => true]);
+						} elseif (isset($rData['edit']) || isset($rImportStream['id'])) {
+							// XC_DM v058: start it where it became always-on (only there).
+							$rStartBy = [];
+							foreach (StreamServerChange::diff($rODBefore, $rODAfter)['start'] as $rServerID) {
+								$rStartBy[$rServerID] = [$rInsertID];
+							}
+							StreamServerChange::startOn($rStartBy);
+						}
 						$rSavedIDs[] = (int) $rInsertID;
 					} else {
 						foreach ($rBouquetCreate as $rID) {

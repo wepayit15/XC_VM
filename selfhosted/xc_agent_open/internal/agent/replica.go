@@ -54,6 +54,8 @@ type Replica struct {
 	st      replicaState
 	wake    chan struct{}
 	applyCh chan struct{}
+	// syncMu: one streams sync at a time (the loop, and /v1/streams_sync).
+	syncMu  sync.Mutex
 	lastErr string
 	applied time.Time
 }
@@ -163,9 +165,11 @@ func (r *Replica) Run() {
 				r.lastErr = err.Error()
 				log.Printf("replica: %v", err)
 			}
+			r.syncMu.Lock()
 			if err := r.syncStreams(); err != nil {
 				log.Printf("replica streams: %v", err)
 			}
+			r.syncMu.Unlock()
 		}
 		if !t.Stop() {
 			select {
@@ -175,6 +179,21 @@ func (r *Replica) Run() {
 		}
 		t.Reset(time.Duration(55+rand.Intn(10)) * time.Second)
 	}
+}
+
+// SyncStreamsNow is POST /v1/streams_sync (XC_DM, agent open-0.2.7): a start
+// on this node found no record for a stream MAIN assigned a moment ago (the
+// start's command raced the streams sync), and the node's PHP asks for the
+// streams section now (ReplicaStreamCache::syncMissing), waiting for it. The
+// records are written by takeStreams before this returns, so the PHP reads
+// them at once; cluster:apply follows as after any sync (kick).
+func (r *Replica) SyncStreamsNow() error {
+	if !r.a.ready() {
+		return errors.New("not ready")
+	}
+	r.syncMu.Lock()
+	defer r.syncMu.Unlock()
+	return r.syncStreams()
 }
 
 func (r *Replica) kick() {

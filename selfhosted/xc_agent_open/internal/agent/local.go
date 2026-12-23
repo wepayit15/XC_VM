@@ -44,6 +44,21 @@ func (a *Agent) serveLocal() {
 	mux.HandleFunc("/v1/conn/", func(w http.ResponseWriter, r *http.Request) {
 		a.Reg.Handle(w, r)
 	})
+	mux.HandleFunc("/v1/streams_sync", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			writeJSON(w, 405, map[string]any{"error": "METHOD"})
+			return
+		}
+		if a.Rep == nil {
+			writeJSON(w, 503, map[string]any{"error": "NO_REPLICA"})
+			return
+		}
+		if err := a.Rep.SyncStreamsNow(); err != nil {
+			writeJSON(w, 503, map[string]any{"error": "SYNC_FAILED"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"synced": true})
+	})
 	mux.HandleFunc("/v1/nonce", func(w http.ResponseWriter, r *http.Request) { a.DP.Nonce(w, r) })
 	mux.HandleFunc("/v1/file_digest", func(w http.ResponseWriter, r *http.Request) { a.DP.FileDigest(w, r) })
 	mux.HandleFunc("/v1/main/", func(w http.ResponseWriter, r *http.Request) {

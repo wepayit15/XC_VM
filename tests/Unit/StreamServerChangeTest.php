@@ -35,4 +35,13 @@ final class StreamServerChangeTest extends TestCase {
 		$this->assertSame(2, substr_count($s, 'StreamServerChange::startOn('));
 		$this->assertMatchesRegularExpression("/if \(isset\(\\\$rData\['restart_on_edit'\]\)\) \{\s*ApiClient::request\(.*?\);\s*\} elseif \(isset\(\\\$rData\['c_server_tree'\]\)/s", $s, 'mass edit: only without Restart on edit');
 	}
+
+	public function testASingleEditStartsOnlyAfterTheChangeIsStamped(): void {
+		$s = file_get_contents(__DIR__ . '/../../src/Domain/Stream/StreamService.php');
+		$event = strpos($s, "EventDispatcher::dispatch(new StreamsChangedEvent([(int) \$rInsertID]));\n\n\t\t\t\t\t\t// XC_DM v060");
+		$restart = strpos($s, "if (\$rRestart) {\n\t\t\t\t\t\t\tApiClient::request(['action' => 'stream', 'sub' => 'start', 'stream_ids' => [\$rInsertID]");
+		$this->assertNotFalse($event, 'single edit: the change event');
+		$this->assertNotFalse($restart, 'single edit: Restart on edit');
+		$this->assertLessThan($restart, $event, 'Restart on edit must come after StreamsChangedEvent');
+	}
 }
