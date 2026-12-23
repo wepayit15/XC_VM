@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "open-1.2.0"
+const version = "open-1.2.1"
 
 // Config mirrors the keys FanoutConfig::sync() writes to bin/xc_fanout/config.json.
 type Config struct {
@@ -249,38 +249,67 @@ func (d *Daemon) all() []*Stream {
 	return out
 }
 
+// deadFeedAfter: an encoder-fed (ingest) stream whose producer has sent nothing
+// for this long, with nobody watching, has stopped: its buffers are freed.
+const deadFeedAfter = 60 * time.Second
+
 // reaper stops idle pullers and frees their buffers.
 func (d *Daemon) reaper() {
 	for range time.Tick(time.Second) {
 		d.loadConfig()
-		cfg := d.cfg()
-		grace := time.Duration(cfg.GraceSec) * time.Second
-		idleGrace := time.Duration(cfg.IdleBufferGraceSec) * time.Second
-		for _, s := range d.all() {
-			s.mu.Lock()
-			idle := !s.ingest && s.running && len(s.viewers) == 0 && time.Since(s.lastActive) > grace
-			// A fed stream nobody watches keeps smaller buffers (idle_buffer_*).
-			small := cfg.IdleBufferGraceSec > 0 && len(s.viewers) == 0 && time.Since(s.lastActive) > idleGrace
-			if small != s.idle {
-				s.idle = small
-				if small {
-					s.trimRing(time.Now(), cfg)
-					if keep := s.hlsKeep(cfg); len(s.segs) > keep {
-						s.segs = append([]*segment(nil), s.segs[len(s.segs)-keep:]...)
-					}
-					logf("buffer", "stream %d: no viewers for %ds, buffers reduced to %.0f%%", s.id, cfg.IdleBufferGraceSec, cfg.IdleBufferRatio*100)
-				} else {
-					logf("buffer", "stream %d: watched again, full buffers", s.id)
+		d.reapOnce(time.Now(), d.cfg())
+	}
+}
+
+// freeDeadFeedLocked drops the buffers of an ingest stream whose encoder
+// stopped (XC_DM v059). Before, only pulled streams were freed when idle
+// (`!s.ingest` below): a channel stopped on a node, or moved to another
+// one, kept its whole ring (up to ~80 MB at 60 s FHD) until the daemon
+// restarted (23 Dec: 22 such channels held 901 MB on DE). Nothing is served
+// from it anyway (hasDataLocked is false once its data is this old); the
+// registration and the ingest socket stay, so a restarted encoder feeds it
+// again from an empty ring, as after a fresh register. Caller holds s.mu.
+func (s *Stream) freeDeadFeedLocked(now time.Time) bool {
+	if !s.ingest || len(s.viewers) != 0 || s.lastData.IsZero() || now.Sub(s.lastData) <= deadFeedAfter {
+		return false
+	}
+	if len(s.chunks) == 0 && len(s.segs) == 0 && s.cur == nil && len(s.segBuf) == 0 {
+		return false
+	}
+	s.chunks, s.cur, s.segs, s.segBuf = nil, nil, nil, nil
+	return true
+}
+
+func (d *Daemon) reapOnce(now time.Time, cfg Config) {
+	grace := time.Duration(cfg.GraceSec) * time.Second
+	idleGrace := time.Duration(cfg.IdleBufferGraceSec) * time.Second
+	for _, s := range d.all() {
+		s.mu.Lock()
+		if s.freeDeadFeedLocked(now) {
+			logf("reaper", "stream %d: encoder gone for %ds and nobody watching, buffers freed", s.id, int(deadFeedAfter/time.Second))
+		}
+		idle := !s.ingest && s.running && len(s.viewers) == 0 && now.Sub(s.lastActive) > grace
+		// A fed stream nobody watches keeps smaller buffers (idle_buffer_*).
+		small := cfg.IdleBufferGraceSec > 0 && len(s.viewers) == 0 && now.Sub(s.lastActive) > idleGrace
+		if small != s.idle {
+			s.idle = small
+			if small {
+				s.trimRing(now, cfg)
+				if keep := s.hlsKeep(cfg); len(s.segs) > keep {
+					s.segs = append([]*segment(nil), s.segs[len(s.segs)-keep:]...)
 				}
+				logf("buffer", "stream %d: no viewers for %ds, buffers reduced to %.0f%%", s.id, cfg.IdleBufferGraceSec, cfg.IdleBufferRatio*100)
+			} else {
+				logf("buffer", "stream %d: watched again, full buffers", s.id)
 			}
+		}
+		s.mu.Unlock()
+		if idle {
+			logf("reaper", "stream %d: idle, stopping puller", s.id)
+			s.stopPuller()
+			s.mu.Lock()
+			s.chunks, s.cur, s.segs, s.segBuf, s.lastData = nil, nil, nil, nil, time.Time{}
 			s.mu.Unlock()
-			if idle {
-				logf("reaper", "stream %d: idle, stopping puller", s.id)
-				s.stopPuller()
-				s.mu.Lock()
-				s.chunks, s.cur, s.segs, s.segBuf, s.lastData = nil, nil, nil, nil, time.Time{}
-				s.mu.Unlock()
-			}
 		}
 	}
 }
