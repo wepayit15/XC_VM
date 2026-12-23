@@ -3,17 +3,21 @@
 Every released XC_DM version, newest first, with the exact code it was built from.
 Click a commit to browse the code at that version, or download it with GitHub's **Code → Download ZIP** from that page.
 
-- **Current:** v057 (installed on all servers since 2026-12-22).
+- **Current:** v061 (installed on all servers since 2026-12-23).
 - **Stable baseline:** v042, the fast-zapping, on-demand-safe reference ([docs/V042-BASELINE.md](docs/V042-BASELINE.md)).
 - **Withdrawn (never installed):** v043, v044.
 - Full details of each version: [CHANGELOG.md](CHANGELOG.md).
 
 Each version ships as `xc_vm-selfhosted-vNNN.run` (fresh install), `…-hotfix-main/lb.tar.gz` (update a running server),
-`xc_dm-fresh-install-vNNN.zip` (fresh install bundle, from v042, v052, v053, v054, v055, v056, v057 on) and `xc_vm-selfhosted-vNNN.zip` (build kit).
+`xc_dm-fresh-install-vNNN.zip` (fresh install bundle, from v042, v052, v053, v054, v055, v056, v057, v060, v061 on) and `xc_vm-selfhosted-vNNN.zip` (build kit).
 
 | Version | Date | Code | Summary |
 |---|---|---|---|
-| **v057** **(current)** | 2026-12-22 | [`f09bf62e`](https://github.com/wepayit15/xc_dm/tree/f09bf62e) | Temp cleanup keeps the ffmpeg capabilities cache: no rescan of every ffmpeg build (0.15–0.4 s) on the next stream start. |
+| **v061** **(current)** | 2026-12-23 | [`2fc4078f`](https://github.com/wepayit15/xc_dm/tree/2fc4078f) | The monitor's start syncs a stream assigned to its server a moment ago (`StreamSource::startRow`): "Restart on edit" after moving a stream to another server now starts it there. Includes v060. |
+| **v060** | 2026-12-23 | [`039d37dd`](https://github.com/wepayit15/xc_dm/tree/039d37dd) | Agent open-0.2.7 syncs streams on request (`streams_sync`); a single edit sends its start after the change is stamped. |
+| **v059** | 2026-12-23 | [`4a0b3cb1`](https://github.com/wepayit15/xc_dm/tree/4a0b3cb1) | Fanout open-1.2.1 frees the buffers of an encoder-fed channel 60 s after its encoder stops, when nobody watches. |
+| **v058** | 2026-12-23 | [`d64e6210`](https://github.com/wepayit15/xc_dm/tree/d64e6210) | Stream edits stop a stream on a server removed from it and start it where it became always-on. |
+| **v057** | 2026-12-22 | [`f09bf62e`](https://github.com/wepayit15/xc_dm/tree/f09bf62e) | Temp cleanup keeps the ffmpeg capabilities cache: no rescan of every ffmpeg build (0.15–0.4 s) on the next stream start. |
 | v056 | 2026-12-22 | [`e5d8ddc1`](https://github.com/wepayit15/xc_dm/tree/e5d8ddc1) | MAG portal applies the line's category template (categories hidden, renamed and ordered; items in hidden categories left out). |
 | v055 | 2026-12-22 | [`b8c1e581`](https://github.com/wepayit15/xc_dm/tree/b8c1e581) | Reseller MAG save: optional device fields read with `?? null` (no more "Undefined array key" warnings). Panel only. |
 | v054 | 2026-12-22 | [`fcd931d4`](https://github.com/wepayit15/xc_dm/tree/fcd931d4) | Faster on-demand starts: `console.php monitor` registers its command directly and runs without OPcache (~0.13 s per cold start). |
