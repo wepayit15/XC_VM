@@ -15,6 +15,10 @@ Versions are listed newest first.
 
 ---
 
+## v068 (2026-12-23)
+
+Fixes v067's reseller "Countries" box: it showed a plain list (one pick unless Ctrl-click) because its script ran before the page's jQuery and Select2 (loaded in the footer). It now starts once the page is ready, as the admin line form does, and shows the chosen countries as tags in one row. Checked in a browser with the panel's own jQuery and Select2: Italy, Malta and United Kingdom picked as tags.
+
 ## v067 (2026-12-23)
 
 Resellers choose several countries for a line, MAG or Enigma. The reseller form's single "Forced Country" becomes a multi-select "Countries" (search, several picks) that saves `lines.allowed_countries`: the line plays only from those countries (the check every login and play already makes; an undetermined country is allowed). Resellers pick only from the global Allowed Countries (Settings > Streaming; every country when that is ALL), checked on the server too (`ForcedCountryPolicy::choosable/resolveAllowed`). Same permission as before ("Can set forced country" on the reseller). A package with a forced country still decides alone (the list is cleared). Saving a list clears a single forced country the reseller had set. Panel only: no change to streaming.

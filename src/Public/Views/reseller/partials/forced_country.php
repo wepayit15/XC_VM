@@ -36,16 +36,20 @@ window.updateResellerForcedCountry = function(packageCountry, currentCountry) {
     Array.prototype.forEach.call(field.options, function(option) { option.selected = want.indexOf(option.value) !== -1; });
     field.disabled = packageCountry !== '';
     if (present) { present.value = packageCountry ? '' : '1'; }
-    if (window.jQuery && jQuery.fn.select2) { jQuery(field).trigger('change'); }
+    if (window.jQuery && window.jQuery.fn.select2) { window.jQuery(field).trigger('change'); }
     document.getElementById('forced_country_help').textContent = packageCountry
         ? resellerForcedCountryPackageHelp
         : resellerForcedCountryOptionalHelp;
 };
-jQuery(function() {
-    var $f = jQuery('#allowed_countries');
-    $f.on('change', function() { if (!this.disabled) { resellerCountriesCurrent = jQuery(this).val() || []; } });
-    if (jQuery.fn.select2) {
-        $f.select2({ width: '100%', placeholder: $f.data('placeholder'), closeOnSelect: false, dropdownParent: $f.parent() });
+// jQuery and Select2 load after this form (page footer): start once the page is ready,
+// as the admin line form does. Without Select2 the plain list still works (Ctrl-click).
+document.addEventListener('DOMContentLoaded', function() {
+    var $ = window.jQuery;
+    if (!$) { return; }
+    var $f = $('#allowed_countries');
+    $f.on('change', function() { if (!this.disabled) { resellerCountriesCurrent = $(this).val() || []; } });
+    if ($.fn.select2) {
+        $f.select2({ width: '100%', placeholder: $f.data('placeholder'), closeOnSelect: false, dropdownParent: $f.closest('.tab-pane').length ? $f.closest('.tab-pane') : $(document.body) });
     }
 });
 </script>
