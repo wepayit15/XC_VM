@@ -1116,6 +1116,7 @@ function getItems(
 	$rStart = 0,
 	$rLimit = 10,
 	$additionalOptions = null,
+	$rIdsOnly = false,
 ) {
 	global $rDevice;
 	global $rSettings;
@@ -1268,6 +1269,14 @@ function getItems(
 			}
 
 			break;
+	}
+	if ($rIdsOnly) {
+		// XC_DM v063: the ids in list order, as the full list numbers them (channelNumber).
+		if (0 >= count($rChannels)) {
+			return [];
+		}
+		$db->query("SELECT `id` FROM `streams` " . $rWhereString . " ORDER BY " . $rOrder . ";", ...$rWhereV);
+		return array_map("intval", array_column($db->get_rows(), "id"));
 	}
 	if (0 < count($rChannels)) {
 		if (!$additionalOptions) {
@@ -2155,6 +2164,18 @@ function getStations(string $rPlayer, $rCategoryID = null, $rFav = null, $rOrder
 	];
 
 	return json_encode($rOutput, JSON_PARTIAL_OUTPUT_ON_ERROR);
+}
+
+/**
+ * XC_DM v063: the number the device's portal shows for a live stream: its
+ * place in the full channel list (get_all_channels), which the STB's
+ * "play_channel" event looks a channel up by. Null when the device's list
+ * does not hold the stream.
+ */
+function channelNumber(int $rStreamID): ?int {
+	$rIDs = getItems(["live", "created_live"], null, null, null, null, null, 0, 0, null, true);
+	$rPos = is_array($rIDs) ? array_search($rStreamID, $rIDs, true) : false;
+	return $rPos === false ? null : $rPos + 1;
 }
 
 function getStreams(

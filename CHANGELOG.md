@@ -15,6 +15,12 @@ Versions are listed newest first.
 
 ---
 
+## v063 (2026-12-23)
+
+MAG "Play channel" event opened another channel than the one chosen. The panel queues the stream id, but the STB plays the channel with that **number** in its list (`watchdog.js`: `getIdxByNumber(msg)`), so stream id 9422 meant "channel number 9422". The portal now sends, when it delivers the event, the number this device's full channel list gives the stream (`channelNumber`, the same list and order as `get_all_channels`, with the line's bouquets and category template). A stream the device's list does not hold is sent as before. Covers the one-device event and the mass MAG event. Panel/portal only: no change to streaming, zapping or on-demand.
+
+- Test: `MagPlayChannelNumberTest`.
+
 ## v062 (2026-12-23)
 
 MAG "Send event → Play channel" (one device, admin and reseller MAG lists) had only a number box for the stream id, so there was no channel to pick. It is now a channel search by name (Select2 over `action=streamlist`, the reseller's own channels for a reseller), as the mass MAG page already had. Sending with no channel chosen shows an error instead of sending channel 0. Panel UI only: no change to streaming, zapping or on-demand.

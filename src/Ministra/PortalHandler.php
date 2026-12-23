@@ -728,6 +728,15 @@ class PortalHandler {
 
 				if (0 < $db->num_rows()) {
 					$rEvents = $db->get_row();
+					// XC_DM v063: the panel queues the stream id; the STB plays the channel
+					// with that number in its list (watchdog.js getIdxByNumber). Send the
+					// number this device's list gives the stream.
+					if ($rEvents["event"] == "play_channel" && is_numeric($rEvents["msg"])) {
+						$rNumber = channelNumber((int) $rEvents["msg"]);
+						if ($rNumber !== null) {
+							$rEvents["msg"] = (string) $rNumber;
+						}
+					}
 					$db->query(
 						"SELECT count(*) FROM `mag_events` WHERE `mag_device_id` = ? AND `status` = 0 ",
 						$ctx["device"]["mag_id"],
