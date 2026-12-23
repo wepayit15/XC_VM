@@ -3,17 +3,18 @@
 Every released XC_DM version, newest first, with the exact code it was built from.
 Click a commit to browse the code at that version, or download it with GitHub's **Code → Download ZIP** from that page.
 
-- **Current:** v065 (installed on all servers since 2026-12-23).
+- **Current:** v066 (installed on all servers since 2026-12-23).
 - **Stable baseline:** v042, the fast-zapping, on-demand-safe reference ([docs/V042-BASELINE.md](docs/V042-BASELINE.md)).
 - **Withdrawn (never installed):** v043, v044.
 - Full details of each version: [CHANGELOG.md](CHANGELOG.md).
 
 Each version ships as `xc_vm-selfhosted-vNNN.run` (fresh install), `…-hotfix-main/lb.tar.gz` (update a running server),
-`xc_dm-fresh-install-vNNN.zip` (fresh install bundle, from v042, v052, v053, v054, v055, v056, v057, v060, v061, v062, v063, v064, v065 on) and `xc_vm-selfhosted-vNNN.zip` (build kit).
+`xc_dm-fresh-install-vNNN.zip` (fresh install bundle, from v042, v052, v053, v054, v055, v056, v057, v060, v061, v062, v063, v064, v065, v066 on) and `xc_vm-selfhosted-vNNN.zip` (build kit).
 
 | Version | Date | Code | Summary |
 |---|---|---|---|
-| **v065** **(current)** | 2026-12-23 | [`394e0802`](https://github.com/wepayit15/xc_dm/tree/394e0802) | MAG: the newest "Play channel" supersedes older pending ones; boxes check for events every 20-30 s. |
+| **v066** **(current)** | 2026-12-23 | [`0ff6fe0c`](https://github.com/wepayit15/xc_dm/tree/0ff6fe0c) | Sidebar brand mark (bolt + gradient name with shine) shown once, with the installed XC_DM version. |
+| **v065** | 2026-12-23 | [`394e0802`](https://github.com/wepayit15/xc_dm/tree/394e0802) | MAG: the newest "Play channel" supersedes older pending ones; boxes check for events every 20-30 s. |
 | **v064** | 2026-12-23 | [`b7735cea`](https://github.com/wepayit15/xc_dm/tree/b7735cea) | Fixes v063: the play_channel number lookup loads the categories itself; v063 left the event (and the box's queue behind it) undelivered. |
 | **v063** | 2026-12-23 | [`07be4d49`](https://github.com/wepayit15/xc_dm/tree/07be4d49) | MAG "Play channel" event plays the chosen channel: the portal sends the device's channel number for the stream. |
 | **v062** | 2026-12-23 | [`949047d7`](https://github.com/wepayit15/xc_dm/tree/949047d7) | MAG send event "Play channel" picks the channel by name (admin and reseller MAG lists). |
