@@ -38,4 +38,13 @@ class MagPlayChannelNumberTest extends TestCase {
 		$this->assertMatchesRegularExpression('/function channelNumber\(int \$rStreamID\): \?int \{\s*global \$rCategories;[\s\S]{0,250}CacheReader::get\("categories"\)/', $rPortal);
 		$this->assertMatchesRegularExpression('/channelNumber\(\(int\) \$rEvents\["msg"\]\)[\s\S]{0,200}catch \(\\\\Throwable/', $this->src('Ministra/PortalHandler.php'));
 	}
+
+	/** XC_DM v065: a newer "Play channel" replaces older undelivered ones, and the box checks every 20-30 s. */
+	public function testANewerPlayChannelSupersedesOlderOnesAndTheBoxChecksOften(): void {
+		$rHandler = $this->src('Ministra/PortalHandler.php');
+		$rUpdate = strpos($rHandler, "UPDATE `mag_events` SET `status` = 1 WHERE `mag_device_id` = ? AND `status` = 0 AND `event` = 'play_channel' AND `id` < (SELECT `m` FROM (SELECT MAX(`id`)");
+		$this->assertNotFalse($rUpdate);
+		$this->assertLessThan(strpos($rHandler, 'SELECT * FROM `mag_events` WHERE `mag_device_id` = ? AND `status` = 0 ORDER BY `id` ASC LIMIT 1'), $rUpdate, 'superseded before the next event is picked');
+		$this->assertStringContainsString('$rTotal["watchdog_timeout"] = mt_rand(20, 30);', $rHandler);
+	}
 }

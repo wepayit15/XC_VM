@@ -15,6 +15,14 @@ Versions are listed newest first.
 
 ---
 
+## v065 (2026-12-23)
+
+MAG events arrive quickly and only the latest "Play channel" counts.
+- The box collects one event per watchdog call; the portal now gives it a 20-30 s watchdog (was 80-120 s, `watchdog_timeout` in get_profile). Applies when a box next loads its profile (power-on or portal reload).
+- On `get_events`, older undelivered `play_channel` events of the device are marked delivered when a newer one is queued, so the box no longer switches through stale choices. Messages and other events are unchanged.
+- Checked on MAIN with v064 (device 58): the events delivered open the chosen channel (ITV 2 HD, Canale 5 FHD).
+- Test: `MagPlayChannelNumberTest::testANewerPlayChannelSupersedesOlderOnesAndTheBoxChecksOften`; the UPDATE checked on MariaDB (keeps the newest play_channel and the message, other devices untouched).
+
 ## v064 (2026-12-23)
 
 Fixes v063: a "Play channel" event was not delivered at all. The box collects events with the watchdog request, which (unlike the list requests) does not load the categories; `channelNumber` → `getItems` → `CategoryService::getAdultIDs(null)` threw a TypeError, so `get_events` failed and the event stayed queued. `channelNumber` now loads the categories itself, and the conversion is wrapped so a failed lookup sends the event as queued instead of losing it. Checked on MAIN with device 58: stream 367 → channel number 232.

@@ -210,7 +210,9 @@ class PortalHandler {
 				$rTotal["hls_fast_start"] = "1";
 				$rTotal["check_ssl_certificate"] = 0;
 				$rTotal["enable_buffering_indication"] = 1;
-				$rTotal["watchdog_timeout"] = mt_rand(80, 120);
+				// XC_DM v065: the box collects one event per watchdog call; 20-30 s (was 80-120)
+				// so a "Play channel" or message from the panel arrives within about half a minute.
+				$rTotal["watchdog_timeout"] = mt_rand(20, 30);
 
 				if (empty($rTotal["aspect"])
 					&& $rServers[SERVER_ID]["server_protocol"] == "https"
@@ -720,6 +722,13 @@ class PortalHandler {
 
 		switch ($rReqAction) {
 			case "get_events":
+				// XC_DM v065: only the newest undelivered "Play channel" counts; older ones
+				// are marked delivered so the box does not switch through stale choices.
+				$db->query(
+					"UPDATE `mag_events` SET `status` = 1 WHERE `mag_device_id` = ? AND `status` = 0 AND `event` = 'play_channel' AND `id` < (SELECT `m` FROM (SELECT MAX(`id`) AS `m` FROM `mag_events` WHERE `mag_device_id` = ? AND `status` = 0 AND `event` = 'play_channel') AS `x`)",
+					$ctx["device"]["mag_id"],
+					$ctx["device"]["mag_id"],
+				);
 				$db->query(
 					"SELECT * FROM `mag_events` WHERE `mag_device_id` = ? AND `status` = 0 ORDER BY `id` ASC LIMIT 1",
 					$ctx["device"]["mag_id"],
