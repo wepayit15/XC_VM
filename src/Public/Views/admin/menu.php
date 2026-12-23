@@ -264,10 +264,8 @@ $_menuSections = [
 <aside id="layout-menu" class="layout-menu menu-vertical menu">
     <div class="app-brand demo">
         <a href="dashboard" class="app-brand-link">
-            <span class="app-brand-logo demo">
-                <img src="assets/img/logo-topbar.png" alt="<?= htmlspecialchars($rSettings['server_name'] ?: 'XC_DM'); ?>" height="24">
-            </span>
-            <span class="app-brand-text demo menu-text fw-bold ms-3"><?= htmlspecialchars($rSettings['server_name'] ?: 'XC_DM'); ?></span>
+            <!-- XC_DM v066: the name alone (the small logo repeated it), with the installed XC_DM version -->
+            <span class="app-brand-text demo menu-text fw-bold"><?= htmlspecialchars($rSettings['server_name'] ?: 'XC_DM'); ?><?php if (defined('XC_VM_BUILD')): ?> <small class="badge bg-label-primary align-middle ms-1" style="font-size:.65rem;" title="Installed XC_DM version"><?= htmlspecialchars(preg_replace('/^selfhosted-/', '', (string) XC_VM_BUILD)); ?></small><?php endif; ?></span>
         </a>
         <a href="javascript:void(0);" class="layout-menu-toggle menu-link text-large ms-auto">
             <i class="icon-base ti menu-toggle-icon d-none d-xl-block"></i>

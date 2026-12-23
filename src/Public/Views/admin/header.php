@@ -112,10 +112,7 @@ $xmIsRtl       = \XcVm\Core\Localization\Translator::isRtl($xmCurrentLang);
         <nav class="layout-navbar navbar navbar-expand-xl align-items-center bg-navbar-theme mb-4">
             <div class="container-xxl">
                 <span class="app-brand-link d-flex align-items-center">
-                    <span class="app-brand-logo demo">
-                        <img src="assets/img/logo-topbar.png" alt="<?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_DM'); ?>" height="24">
-                    </span>
-                    <span class="app-brand-text fw-bold ms-3"><?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_DM'); ?></span>
+                    <span class="app-brand-text fw-bold"><?= htmlspecialchars(($rSettings['server_name'] ?? '') ?: 'XC_DM'); ?></span>
                 </span>
             </div>
         </nav>

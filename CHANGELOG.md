@@ -15,6 +15,10 @@ Versions are listed newest first.
 
 ---
 
+## v066 (2026-12-23)
+
+Panel sidebar: the brand showed "XC_DM" twice (the small logo image and the name). The logo is gone from the admin and reseller sidebars and the setup top bar; the admin sidebar shows the installed XC_DM version next to the name (from `XC_VM_BUILD`, e.g. `v066`). `XC_VM_VERSION` (2.7.4, used for node compatibility and updates) is unchanged. Panel UI only.
+
 ## v065 (2026-12-23)
 
 MAG events arrive quickly and only the latest "Play channel" counts.

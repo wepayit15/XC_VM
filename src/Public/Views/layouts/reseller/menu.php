@@ -219,10 +219,8 @@ $_resellerMenuSections = [
 <aside id="layout-menu" class="layout-menu menu-vertical menu">
     <div class="app-brand demo">
         <a href="dashboard" class="app-brand-link">
-            <span class="app-brand-logo demo">
-                <img src="assets/img/logo-topbar.png" alt="<?= htmlspecialchars($rSettings['server_name'] ?: 'XC_DM'); ?>" height="24">
-            </span>
-            <span class="app-brand-text demo menu-text fw-bold ms-3"><?= htmlspecialchars($rSettings['server_name'] ?: 'XC_DM'); ?></span>
+            <!-- XC_DM v066: the name alone (the small logo repeated it) -->
+            <span class="app-brand-text demo menu-text fw-bold"><?= htmlspecialchars($rSettings['server_name'] ?: 'XC_DM'); ?></span>
         </a>
         <a href="javascript:void(0);" class="layout-menu-toggle menu-link text-large ms-auto">
             <i class="icon-base ti menu-toggle-icon d-none d-xl-block"></i>
