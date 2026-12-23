@@ -15,6 +15,12 @@ Versions are listed newest first.
 
 ---
 
+## v069 (2026-12-23)
+
+MAG series list paging: "next page" showed page 1 again. `getSeries()` in the portal read the requested page from `$rRequest` without declaring it global, so the page was always empty and the list always answered page 1. It now reads the page as the movie and channel lists do. It was the only portal function with that mistake.
+
+- Test: `MagSeriesPagingTest` (fails on the old code).
+
 ## v068 (2026-12-23)
 
 Fixes v067's reseller "Countries" box: it showed a plain list (one pick unless Ctrl-click) because its script ran before the page's jQuery and Select2 (loaded in the footer). It now starts once the page is ready, as the admin line form does, and shows the chosen countries as tags in one row. Checked in a browser with the panel's own jQuery and Select2: Italy, Malta and United Kingdom picked as tags.

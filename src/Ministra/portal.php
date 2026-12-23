@@ -1852,7 +1852,10 @@ function getSeries(
 	global $db;
 	global $rPageItems;
 	global $rForceProtocol;
-	$rPage = !empty($rRequest["p"]) ? $rRequest["p"] : 0;
+	// XC_DM v069: the requested page (`p`). Without the global the series list
+	// always answered page 1, so "next page" on a MAG showed the first page again.
+	global $rRequest;
+	$rPage = !empty($rRequest["p"]) ? intval($rRequest["p"]) : 0;
 	$rDefaultPage = false;
 
 	if (empty($rMovieID)) {
