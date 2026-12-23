@@ -31,4 +31,11 @@ class MagPlayChannelNumberTest extends TestCase {
 		$this->assertMatchesRegularExpression('/if \(\$rIdsOnly\) \{[\s\S]{0,300}"SELECT `id` FROM `streams` " \. \$rWhereString \. " ORDER BY " \. \$rOrder/', $rPortal);
 		$this->assertStringContainsString('return $rPos === false ? null : $rPos + 1;', $rPortal);
 	}
+
+	/** The watchdog request loads no categories (only the list actions do): channelNumber loads them. */
+	public function testChannelNumberLoadsTheCategoriesTheWatchdogRequestLacks(): void {
+		$rPortal = $this->src('Ministra/portal.php');
+		$this->assertMatchesRegularExpression('/function channelNumber\(int \$rStreamID\): \?int \{\s*global \$rCategories;[\s\S]{0,250}CacheReader::get\("categories"\)/', $rPortal);
+		$this->assertMatchesRegularExpression('/channelNumber\(\(int\) \$rEvents\["msg"\]\)[\s\S]{0,200}catch \(\\\\Throwable/', $this->src('Ministra/PortalHandler.php'));
+	}
 }

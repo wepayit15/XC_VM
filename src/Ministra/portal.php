@@ -2173,6 +2173,14 @@ function getStations(string $rPlayer, $rCategoryID = null, $rFav = null, $rOrder
  * does not hold the stream.
  */
 function channelNumber(int $rStreamID): ?int {
+	global $rCategories;
+	// The watchdog request (get_events) does not load the categories; getItems needs them.
+	if (!is_array($rCategories)) {
+		$rCategories = CacheReader::get("categories");
+		if (!is_array($rCategories)) {
+			$rCategories = [];
+		}
+	}
 	$rIDs = getItems(["live", "created_live"], null, null, null, null, null, 0, 0, null, true);
 	$rPos = is_array($rIDs) ? array_search($rStreamID, $rIDs, true) : false;
 	return $rPos === false ? null : $rPos + 1;

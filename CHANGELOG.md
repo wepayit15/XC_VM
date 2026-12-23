@@ -15,6 +15,12 @@ Versions are listed newest first.
 
 ---
 
+## v064 (2026-12-23)
+
+Fixes v063: a "Play channel" event was not delivered at all. The box collects events with the watchdog request, which (unlike the list requests) does not load the categories; `channelNumber` → `getItems` → `CategoryService::getAdultIDs(null)` threw a TypeError, so `get_events` failed and the event stayed queued. `channelNumber` now loads the categories itself, and the conversion is wrapped so a failed lookup sends the event as queued instead of losing it. Checked on MAIN with device 58: stream 367 → channel number 232.
+
+- Test: `MagPlayChannelNumberTest::testChannelNumberLoadsTheCategoriesTheWatchdogRequestLacks`.
+
 ## v063 (2026-12-23)
 
 MAG "Play channel" event opened another channel than the one chosen. The panel queues the stream id, but the STB plays the channel with that **number** in its list (`watchdog.js`: `getIdxByNumber(msg)`), so stream id 9422 meant "channel number 9422". The portal now sends, when it delivers the event, the number this device's full channel list gives the stream (`channelNumber`, the same list and order as `get_all_channels`, with the line's bouquets and category template). A stream the device's list does not hold is sent as before. Covers the one-device event and the mass MAG event. Panel/portal only: no change to streaming, zapping or on-demand.

@@ -732,9 +732,13 @@ class PortalHandler {
 					// with that number in its list (watchdog.js getIdxByNumber). Send the
 					// number this device's list gives the stream.
 					if ($rEvents["event"] == "play_channel" && is_numeric($rEvents["msg"])) {
-						$rNumber = channelNumber((int) $rEvents["msg"]);
-						if ($rNumber !== null) {
-							$rEvents["msg"] = (string) $rNumber;
+						try {
+							$rNumber = channelNumber((int) $rEvents["msg"]);
+							if ($rNumber !== null) {
+								$rEvents["msg"] = (string) $rNumber;
+							}
+						} catch (\Throwable $rE) {
+							// Never lose the event over the lookup: send it as queued.
 						}
 					}
 					$db->query(
