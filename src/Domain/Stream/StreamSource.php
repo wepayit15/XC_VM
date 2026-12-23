@@ -176,6 +176,24 @@ final class StreamSource {
 	}
 
 	/**
+	 * nodeRow() for a start (the monitor). A node that holds no entry for the
+	 * stream may have been assigned it a moment ago, the start's command
+	 * having raced its agent's sync (a stream moved to this server and
+	 * started on edit): ask the agent for a streams sync once
+	 * (ReplicaStreamCache::syncMissing) and read again, as streamRow() does.
+	 * XC_DM v061.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public static function startRow(int $rStreamID, ?object $rDb = null): ?array {
+		$rRow = self::nodeRow($rStreamID, $rDb);
+		if ($rRow === null && self::$rLoader === null && self::local() && ReplicaStreamCache::syncMissing($rStreamID)) {
+			$rRow = self::nodeRow($rStreamID, $rDb);
+		}
+		return $rRow;
+	}
+
+	/**
 	 * nodeRow() for the stream whose archive (`tv_archive`, with a duration)
 	 * or thumbnails (`vframes`) this node records: null when another server
 	 * records them.

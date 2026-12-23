@@ -105,7 +105,8 @@ class MonitorCommand implements CommandInterface {
 		cli_set_process_title('XC_VM[' . $rStreamID . ']');
 
 		// The stream and this node's row: MAIN's database, or its replica and its own store (StreamSource::local).
-		$rStreamInfo = StreamSource::nodeRow($rStreamID, $db);
+		// A stream assigned here a moment ago: startRow syncs once and reads again (XC_DM v061).
+		$rStreamInfo = StreamSource::startRow($rStreamID, $db);
 		if ($rStreamInfo === null) {
 			StreamProcess::stopStream($rStreamID);
 			return 0;

@@ -437,6 +437,46 @@ PHP);
 		$this->assertCount(2, file($rLog, FILE_IGNORE_NEW_LINES));
 	}
 
+	/**
+	 * XC_DM v061: the monitor starts with startRow (nodeRow and its kin):
+	 * a stream moved to this server and started on edit reaches the node
+	 * before its record. startRow has the agent sync once and reads again,
+	 * where nodeRow alone misses (and the monitor stopped the stream).
+	 */
+	public function testTheMonitorsStartRowSyncsAStreamAssignedAMomentAgo(): void {
+		$this->storeSection();
+		$this->apply();
+		$this->rFixture->stream(22, ReplicaFixture::streamData(22, $this->rSid));
+		$rStaged = $this->rDir . 'staged';
+		mkdir($rStaged);
+		foreach (['22.json', '22.rep'] as $rFile) {
+			rename($this->rFixture->dir() . 'streams/' . $rFile, $rStaged . '/' . $rFile);
+		}
+		$rLog = $this->streamsSyncAgent($rStaged);
+		$this->mainUnreachable();
+		file_put_contents($this->rDir . 'flows.json', json_encode(['mode' => 1, 'flows' => NodeFlows::STREAMS, 'state' => 'active', 'features' => [ReplicaStreamCache::FEATURE_SYNC]]));
+		NodeFlows::usePath($this->rDir . 'flows.json');
+		// A node whose runtime store is seeded: its monitor reads the replica.
+		@mkdir($this->rDir . 'runtime/', 0777, true);
+		\XcVm\Core\Cluster\StreamRuntime::useDir($this->rDir . 'runtime/');
+		(new \ReflectionMethod(\XcVm\Core\Cluster\StreamRuntime::class, 'markSeeded'))->invoke(null, 0);
+		try {
+			$this->assertTrue(StreamSource::local(), 'the node runs from its replica');
+
+			$this->assertNull(StreamSource::nodeRow(22), 'nodeRow alone misses it');
+			$this->assertFileDoesNotExist($rLog, 'and asks no sync');
+			$rRow = StreamSource::startRow(22);
+			$this->assertSame('S22', $rRow['stream_display_name'] ?? null, 'the start finds it after the sync');
+			$this->assertSame($this->rSid, (int) ($rRow['server_id'] ?? 0), "with this node's row");
+			$this->assertSame(['POST /v1/streams_sync HTTP/1.0'], file($rLog, FILE_IGNORE_NEW_LINES));
+			// One the node has an entry for never asks.
+			$this->assertNotNull(StreamSource::startRow(10));
+			$this->assertCount(1, file($rLog, FILE_IGNORE_NEW_LINES));
+		} finally {
+			\XcVm\Core\Cluster\StreamRuntime::useDir(null);
+		}
+	}
+
 	public function testARecordingStoredSinceTheLastApplyIsFound(): void {
 		$this->storeSection();
 		$this->apply();
