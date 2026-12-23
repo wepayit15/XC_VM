@@ -107,7 +107,7 @@ $rCanLive = Authorization::check('adv', 'live_connections');
                 </div>
                 <div class="mb-0 d-none" id="event-channel-wrap">
                     <label class="form-label" for="event-channel"><?= $language::get('channel'); ?></label>
-                    <input type="number" class="form-control" id="event-channel">
+                    <select id="event-channel" class="form-select" style="width:100%"></select>
                 </div>
             </div>
             <div class="modal-footer">
@@ -493,6 +493,28 @@ LayoutRenderer::renderFooter('admin');
         // MAG event modal.
         var eventModal = document.getElementById('eventModal');
         var eventId = null;
+        // XC_DM v062: pick the channel by name (Select2 search over action=streamlist), as the
+        // mass MAG page does, instead of typing its stream id.
+        if (jQuery.fn.select2) {
+            jQuery('#event-channel').select2({
+                width: '100%',
+                dropdownParent: jQuery('#eventModal'),
+                placeholder: <?= json_encode($language::get('start_typing') . '...'); ?>,
+                ajax: {
+                    url: './api',
+                    dataType: 'json',
+                    delay: 250,
+                    data: function(p) {
+                        return { search: p.term, action: 'streamlist', page: p.page };
+                    },
+                    processResults: function(d, p) {
+                        p.page = p.page || 1;
+                        return { results: (d && d.items) || [], pagination: { more: (p.page * 100) < ((d && d.total_count) || 0) } };
+                    },
+                    cache: true
+                }
+            });
+        }
         document.getElementById('event-type').addEventListener('change', function() {
             document.getElementById('event-msg-wrap').classList.toggle('d-none', this.value !== 'send_msg');
             document.getElementById('event-channel-wrap').classList.toggle('d-none', this.value !== 'play_channel');
@@ -503,7 +525,7 @@ LayoutRenderer::renderFooter('admin');
             document.getElementById('event-type').value = 'send_msg';
             document.getElementById('event-type').dispatchEvent(new Event('change'));
             document.getElementById('event-message').value = '';
-            document.getElementById('event-channel').value = '';
+            jQuery('#event-channel').val(null).trigger('change');
             bootstrap.Modal.getOrCreateInstance(eventModal).show();
         });
         document.getElementById('event-submit').addEventListener('click', function() {
@@ -516,7 +538,8 @@ LayoutRenderer::renderFooter('admin');
                 payload.message = document.getElementById('event-message').value;
             }
             if (type === 'play_channel') {
-                payload.channel = document.getElementById('event-channel').value;
+                payload.channel = jQuery('#event-channel').val();
+                if (!payload.channel) { xcToast(lang.error, 'error'); return; }
             }
             fetch('./api?action=send_event&data=' + encodeURIComponent(JSON.stringify(payload)), {
                     headers: {

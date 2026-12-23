@@ -15,6 +15,10 @@ Versions are listed newest first.
 
 ---
 
+## v062 (2026-12-23)
+
+MAG "Send event → Play channel" (one device, admin and reseller MAG lists) had only a number box for the stream id, so there was no channel to pick. It is now a channel search by name (Select2 over `action=streamlist`, the reseller's own channels for a reseller), as the mass MAG page already had. Sending with no channel chosen shows an error instead of sending channel 0. Panel UI only: no change to streaming, zapping or on-demand.
+
 ## v061 (2026-12-23)
 
 Completes v060: the start of a stream moved to another server now really reaches it. Includes v060 (agent `open-0.2.7`).
